@@ -1,0 +1,26 @@
+#!/bin/sh
+# Nginx imajı bunu ayar şablonlarını doldurmadan önce çalıştırır. Şablonlardaki değerleri
+# kurulumun adresinden türetir.
+
+# HTTPS 443'te değilse yönlendirmeler portu da yazar. Değer 127.0.0.1:8443 biçiminde de olabilir.
+PASSBOX_PORT_SUFFIX=":${PASSBOX_HTTPS_PORT##*:}"
+[ "$PASSBOX_PORT_SUFFIX" != ":443" ] || PASSBOX_PORT_SUFFIX=
+
+case "$PASSBOX_DOMAIN" in
+    *[!0-9.]*)
+        # Alan adı. TLS'te ad bildirmeyen bağlantı reddedilir; yoksa sunucunun IP'sini tarayan
+        # biri alan adını sertifikadan öğrenirdi.
+        ACME_PROFILE=
+        PASSBOX_DEFAULT_REJECT=default_server
+        PASSBOX_DEFAULT_SERVE=
+        ;;
+    *)
+        # IP adresi. Let's Encrypt buna yalnızca altı günlük "shortlived" sertifika verir.
+        # Tarayıcı da IP'ye bağlanırken ad bildirmez, bu yüzden o bağlantıyı PassBox karşılar.
+        ACME_PROFILE="profile shortlived;"
+        PASSBOX_DEFAULT_REJECT=
+        PASSBOX_DEFAULT_SERVE=default_server
+        ;;
+esac
+
+export PASSBOX_PORT_SUFFIX ACME_PROFILE PASSBOX_DEFAULT_REJECT PASSBOX_DEFAULT_SERVE

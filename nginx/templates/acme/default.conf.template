@@ -1,10 +1,12 @@
-# Doğrudan kurulum: sertifikayı Nginx'in kendi ACME modülü alır ve yeniler.
+# HTTPS'i PassBox'un sağladığı kurulum: sertifikayı Nginx'in kendi ACME modülü alır ve yeniler.
+# Alan adı ile IP adresi arasında değişen değerler entrypoint.d/18-passbox.envsh'ten gelir.
 
 acme_issuer passbox {
     uri ${ACME_DIRECTORY_URL};
     ssl_trusted_certificate ${ACME_CA_BUNDLE};
     state_path /var/lib/nginx-acme;
     accept_terms_of_service;
+    ${ACME_PROFILE}
 }
 
 ssl_protocols TLSv1.2 TLSv1.3;
@@ -14,10 +16,12 @@ ssl_session_cache shared:tls:10m;
 ssl_session_timeout 1d;
 ssl_session_tickets off;
 
-# Başka bir alan adıyla ya da doğrudan IP ile gelen istekler yanıtsız kapatılır.
+# PassBox'un adresinden başka bir adla gelen istekler yanıtsız kapatılır. "~." her ada uyar,
+# ama Nginx önce aşağıdaki tam adlara bakar.
 server {
     listen 80 default_server;
-    listen 443 ssl default_server;
+    listen 443 ssl ${PASSBOX_DEFAULT_REJECT};
+    server_name ~.;
     ssl_reject_handshake on;
     location / {
         return 444;
@@ -29,12 +33,12 @@ server {
     listen 80;
     server_name ${PASSBOX_DOMAIN};
     location / {
-        return 301 https://$host$request_uri;
+        return 301 https://$host${PASSBOX_PORT_SUFFIX}$request_uri;
     }
 }
 
 server {
-    listen 443 ssl;
+    listen 443 ssl ${PASSBOX_DEFAULT_SERVE};
     http2 on;
     server_name ${PASSBOX_DOMAIN};
 

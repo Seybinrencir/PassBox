@@ -8,11 +8,11 @@ PassBox, kendi sunucuna Docker Compose ile kurduğun, çok kullanıcılı bir pa
 
 ## Kurulum
 
-Gerekenler: Docker Engine 25 ve Docker Compose 2.24.4 ya da daha yenisi, sunucuya yönlendirilmiş bir alan adı, dışarıya açık 80 ve 443 portları.
+Gerekenler: Docker Engine 25 ve Docker Compose 2.24.4 ya da daha yenisi, herkese açık bir IPv4 adresi, dışarıya açık 80 ve 443 portları. Alan adı şart değil.
 
 ```bash
 git clone https://github.com/Seybinrencir/PassBox.git && cd PassBox
-cp .env.example .env            # PASSBOX_DOMAIN ve e-posta ayarlarını doldur
+cp .env.example .env            # PASSBOX_DOMAIN (alan adı ya da IP) ve e-posta ayarlarını doldur
 ./scripts/init-secrets.sh       # gizli değerleri üretir
 docker compose up -d --build
 docker compose ps               # altı servis de healthy olmalı
@@ -30,11 +30,33 @@ docker compose logs worker
 
 `secrets/` klasörünü sunucunun dışında da sakla. `postgres_password` kaybolursa veritabanına erişemezsin.
 
+### Alan adın yoksa
+
+`PASSBOX_DOMAIN`'e sunucunun herkese açık IPv4 adresini yaz. PassBox `https://203.0.113.10` gibi bir adreste, tarayıcıların güvendiği bir sertifikayla açılır.
+
+- Let's Encrypt, IP adresine yalnızca yaklaşık altı gün geçerli sertifika verir. PassBox onu kendisi yeniler; bunun için 80 portu hep açık kalmalı.
+- Adresi `https://` ile birlikte kaydet ve hep oradan aç. Tarayıcılar, siteyi yalnızca HTTPS ile açma kuralını (HSTS) IP adreslerine uygulamaz.
+- `192.168.1.10` gibi yerel ağ adreslerine sertifika verilmez. Böyle bir kurulumda HTTPS'i kendi sertifikanı kullanan bir proxy sağlamalı.
+
 ### 80 ve 443 doluysa
 
-Aynı sunucuda bu portları kullanan başka bir proxy varsa HTTPS'i o sağlar, PassBox arkasında durur. `.env` içinde durumuna uyan `COMPOSE_FILE` satırını aç.
+Aynı sunucuda bu portları başka bir web sunucusu kullanıyorsa iki yol var. Alan adın yoksa birincisini seç.
 
-**Proxy doğrudan sunucuda çalışıyorsa** PassBox yalnızca `127.0.0.1:8080`'i dinler. Nginx için örnek:
+**1. HTTPS'i PassBox kendi portunda sağlar.** Adresi `https://203.0.113.10:8443` gibi olur; port yazılmazsa tarayıcı öteki sunucuyu açar. `.env` içinde `PASSBOX_HTTP_PORT` ve `PASSBOX_HTTPS_PORT` satırlarını aç. Let's Encrypt doğrulamayı yalnızca 80'e yollar, bu yüzden öteki sunucu PassBox'un adresine 80'den gelen istekleri iletmeli. Nginx için örnek:
+
+```nginx
+server {
+    listen 80;
+    server_name 203.0.113.10;       # PASSBOX_DOMAIN ile aynı
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+    }
+}
+```
+
+**2. HTTPS'i öteki sunucu sağlar,** PassBox arkasında yalnızca `127.0.0.1:8080`'i dinler. `.env` içinde `docker-compose.proxy.yml` geçen `COMPOSE_FILE` satırını aç. Nginx için örnek:
 
 ```nginx
 server {
@@ -51,11 +73,11 @@ server {
 }
 ```
 
-**Proxy de bir container'sa** sunucunun `127.0.0.1` adresine ulaşamaz. İki proxy bunun yerine ayrı bir Docker ağında buluşur. Önce bu ağı öteki proxy'nin Compose dosyasına ekle:
+**Öteki sunucu bir container'sa** sunucunun `127.0.0.1` adresine ulaşamaz. İkisi bunun yerine ayrı bir Docker ağında buluşur: `.env` içinde, seçtiğin yolun `docker-compose.proxy-network.yml` geçen `COMPOSE_FILE` satırını aç ve ağı öteki projenin Compose dosyasına ekle:
 
 ```yaml
 services:
-  nginx:                            # öteki projedeki proxy servisinin adı
+  nginx:                            # öteki projedeki web sunucusunun servis adı
     networks: [default, passbox]
 
 networks:
@@ -64,22 +86,17 @@ networks:
     internal: true
 ```
 
-Bu ağa başka container ekleme: iki proxy arasındaki trafik şifresizdir ve aynı ağdaki bir container onu ele geçirebilir. Öteki proxy'nin `location` bölümü şöyle olur:
+Bu ağa başka container ekleme: ikinci yolda aradaki trafik şifresizdir ve aynı ağdaki bir container onu ele geçirebilir. Öteki Nginx'in ayarında `proxy_pass` satırının yerine şunları yaz:
 
 ```nginx
-    location / {
         # Adres değişkenle verilir. Doğrudan yazılsaydı PassBox kapalıyken bu Nginx hiç
         # açılmaz, arkasındaki öteki siteler de kapanırdı.
         resolver 127.0.0.11 valid=10s;
-        set $passbox http://passbox:8080;
+        set $passbox http://passbox;        # ikinci yolda http://passbox:8080
         proxy_pass $passbox;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $remote_addr;
-    }
 ```
 
-Önce öteki proxy'yi yeniden başlat, sonra PassBox'u kur.
+Önce öteki sunucuyu yeniden başlat, sonra PassBox'u kur.
 
 ### Alan adın Cloudflare'deyse
 
@@ -104,7 +121,7 @@ npm run dev                                         # http://localhost:5173
 
 Yollanan e-postalar http://localhost:8025 adresinde görünür. Bunun için bir worker da çalışmalı: `uv run celery -A config worker --pool=solo`.
 
-Bütün yığını gerçek alan adı olmadan sınamak için `python scripts/smoke_test.py` yeterlidir. Kurduğu her şeyi sonunda siler.
+Bütün yığını yerelde sınamak için `python scripts/smoke_test.py` yeterlidir. Kurduğu her şeyi sonunda siler.
 
 Windows'ta Smart App Control açıksa yeni kurulan bir paketin DLL dosyasını ilk çalıştırmada engelleyebilir. Komutu yeniden çalıştırmak genelde yeter.
 

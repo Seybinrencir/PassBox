@@ -7,11 +7,11 @@ Bu depoda çalışan herkes ve her kod ajanı için geçerlidir. Bir karar deği
 
 ## Proje
 
-PassBox, herkesin kendi sunucusuna Docker Compose ile kurduğu, çok kullanıcılı bir parola yöneticisidir. Kayıtlar tarayıcıda şifrelenir, sunucu yalnızca şifreli veriyi saklar. Lisans AGPL-3.0, arayüz Türkçe ve İngilizcedir.
+PassBox, herkesin kendi sunucusuna Docker Compose ile kurduğu, çok kullanıcılı bir parola yöneticisidir. Kayıtlar tarayıcıda şifrelenir, sunucu yalnızca şifreli veriyi saklar. Alan adı şart değildir, PassBox sunucunun herkese açık IP adresiyle de kurulur. Lisans AGPL-3.0, arayüz Türkçe ve İngilizcedir.
 
 ## Durum
 
-**Şu anki aşama: 1 (Altyapı).** Bitiş testleri yerelde `scripts/smoke_test.py` ile geçiyor. Gerçek alan adı, Let's Encrypt ve gerçek SMTP sunucusuyla henüz denenmedi; o deneme geçmeden aşama bitmiş sayılmaz.
+**Şu anki aşama: 1 (Altyapı).** Bitiş testleri yerelde `scripts/smoke_test.py` ile geçiyor. Gerçek bir sunucuda, gerçek Let's Encrypt sertifikası ve gerçek SMTP sunucusuyla henüz denenmedi; o deneme geçmeden aşama bitmiş sayılmaz.
 
 Bir aşama, bitiş testlerinin hepsi geçince biter. Proje sahibi onaylamadan sonraki aşamaya geçilmez.
 
@@ -66,15 +66,15 @@ frontend/
   src/api/             sunucu istekleri
   src/i18n/            tr.json, en.json
   e2e/                 Aşama 3'te gelir, Playwright testleri
-nginx/                 imaj, ortak ayarlar, kurulum biçimine göre şablonlar
+nginx/                 imaj, ortak ayarlar, kurulum biçimine göre şablonlar, açılış betiği
 scripts/               init-secrets.sh, smoke_test.py; Aşama 7'de backup.sh, restore.sh
 docs/                  architecture, security; sonra crypto, installation
 secrets/               gizli değerler, repoya girmez
 docker-compose.yml         altı servisle asıl kurulum
-docker-compose.proxy.yml   80/443'ü başka bir proxy kullanıyorsa
-docker-compose.proxy-network.yml   o proxy de bir container'sa, ek olarak
+docker-compose.proxy.yml   HTTPS'i aynı sunucudaki başka bir proxy sağlıyorsa
+docker-compose.proxy-network.yml   80/443'ü tutan öteki sunucu bir container'sa, ek olarak
 docker-compose.dev.yml     geliştirme için PostgreSQL, Redis, Mailpit
-docker-compose.test.yml    alan adı olmadan bütün yığını sınamak için
+docker-compose.test.yml    bütün yığını yerelde sınamak için
 ```
 
 ## Komutlar
@@ -114,20 +114,21 @@ python scripts/smoke_test.py
 
 ### 1. Altyapı
 
-Sonuç: boş uygulama kendi alan adında HTTPS ile açılır.
+Sonuç: boş uygulama kendi alan adında ya da sunucunun IP adresinde HTTPS ile açılır.
 
 - Repo iskeleti, kilit dosyaları, `base`/`dev`/`prod` ayarları
 - İlk migration'dan önce e-postayla giriş yapan özel `User` modeli
 - React, TypeScript, Vite, Tailwind iskeleti; metinler baştan çeviri dosyalarında
 - Altı servis, üç ağ, healthcheck'ler, Docker secrets
 - Nginx: arayüz, `/api/`, kalıcı volume'de saklanan ACME sertifikası, CSP ve diğer güvenlik başlıkları
-- Başka bir proxy'nin arkasında çalışma biçimi
+- Alan adı olmadan, sunucunun IP adresiyle kurulum
+- 80 ve 443 doluysa iki yol: HTTPS kendi portunda ya da başka bir proxy'nin arkasında
 - GitHub Actions: ruff, pytest, tsc, ESLint, Vitest, imaj derleme, yığın testi
 
 Bitiş testleri:
 
 - `docker compose up -d` sonrasında altı servis de `healthy` görünür.
-- Dışarıya yalnızca 80 ve 443 açıktır; 5432 ve 6379 kapalıdır.
+- Dışarıya yalnızca Nginx'in 80 ve 443'ü (ya da `.env` içinde onların yerine seçilen portlar) açıktır; 5432 ve 6379 kapalıdır.
 - Worker test e-postası yollar; `web`, `db` ve `redis` internete çıkamaz.
 - `/api/v1/health/` HTTPS üzerinden 200 döner.
 
@@ -158,6 +159,7 @@ Sonuç: kullanıcı davetle kaydolur, giriş yapar ve boş kasasının kilidini 
 - `create_admin_invite` komutu; `createsuperuser` ve `changepassword` kapatılır
 - Davet, kayıt, e-posta doğrulama; kayıtta `Vault`, iki `VaultKey` ve `RecoveryKit` birlikte oluşur. Kasa kimliğini tarayıcı üretir.
 - `prelogin`, `login` ve `register` yanıtları e-posta kayıtlı olsa da olmasa da aynıdır
+- E-postalardaki linkler PassBox'un tam adresini taşır: alan adı ya da IP, 443 değilse portu da
 - `__Host-` önekli Secure, HttpOnly, SameSite=Strict oturum cookie'si, 7 gün
 - Giriş endpoint'lerinde `csrf_protect`
 - django-axes: e-posta ve IP başına 5 hatada 15 dakika kilit; Nginx'te istek sınırı

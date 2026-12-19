@@ -1,6 +1,7 @@
 """Docker Compose kurulumu. Eksik bir değer varsa uygulama açılışta durur."""
 
 import re
+from ipaddress import IPv4Address
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -10,11 +11,14 @@ from .base import *
 
 DEBUG = False
 PASSBOX_DOMAIN = env("PASSBOX_DOMAIN")
-if not re.fullmatch(r"[a-z0-9.-]+", PASSBOX_DOMAIN):
+try:
+    if not re.fullmatch(r"[a-z0-9.-]*[a-z][a-z0-9.-]*", PASSBOX_DOMAIN):
+        IPv4Address(PASSBOX_DOMAIN)
+except ValueError as error:
     raise ImproperlyConfigured(
-        "PASSBOX_DOMAIN https:// ve port olmadan, küçük harfle yazılmış bir alan adı olmalı. "
-        "Örnek: passbox.example.com"
-    )
+        "PASSBOX_DOMAIN https:// ve port olmadan, küçük harfle yazılmış bir alan adı ya da "
+        "sunucunun IPv4 adresi olmalı. Örnek: passbox.example.com, 203.0.113.10"
+    ) from error
 SECRET_KEY = secret("django_secret_key")
 ALLOWED_HOSTS = [PASSBOX_DOMAIN]
 

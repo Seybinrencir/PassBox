@@ -36,8 +36,9 @@ def run_manage(secrets_dir, *args, domain="passbox.example.com"):
     )
 
 
-def test_deploy_check_has_no_warnings(secrets_dir):
-    result = run_manage(secrets_dir, "check", "--deploy", "--fail-level", "WARNING")
+@pytest.mark.parametrize("domain", ["passbox.example.com", "203.0.113.10"])
+def test_deploy_check_has_no_warnings(secrets_dir, domain):
+    result = run_manage(secrets_dir, "check", "--deploy", "--fail-level", "WARNING", domain=domain)
 
     assert result.returncode == 0, result.stderr
 
@@ -52,12 +53,22 @@ def test_missing_secret_stops_startup(secrets_dir, missing):
     assert missing in result.stderr
 
 
-@pytest.mark.parametrize("domain", ["", "https://passbox.example.com", "passbox.example.com:8443"])
-def test_missing_or_malformed_domain_stops_startup(secrets_dir, domain):
+@pytest.mark.parametrize(
+    "domain",
+    [
+        "",
+        "https://passbox.example.com",
+        "passbox.example.com:8443",
+        "203.0.113.10:8443",
+        "203.0.113",
+        "203.0.113.256",
+    ],
+)
+def test_missing_or_malformed_address_stops_startup(secrets_dir, domain):
     result = run_manage(secrets_dir, "check", domain=domain)
 
     assert result.returncode != 0
-    assert "PASSBOX_DOMAIN" in result.stderr
+    assert "ImproperlyConfigured: PASSBOX_DOMAIN" in result.stderr
 
 
 def test_cookies_are_locked_to_the_host(secrets_dir):

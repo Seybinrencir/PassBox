@@ -1,4 +1,4 @@
-# 80 ve 443'ü aynı sunucudaki başka bir proxy kullanıyorsa docker-compose.yml ile birlikte
+# HTTPS'i aynı sunucudaki başka bir proxy sağlıyorsa docker-compose.yml ile birlikte
 # kullanılır. .env içindeki COMPOSE_FILE satırı ikisini birleştirir.
 services:
   nginx:

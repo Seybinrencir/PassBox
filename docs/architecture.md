@@ -17,13 +17,24 @@ Sunucuda altı container çalışır ve dışarıya yalnızca Nginx açılır. �
 
 Redis diske yazmaz. Kasa verisi yalnızca PostgreSQL'dedir; Redis silinirse en çok bekleyen e-postalar kaybolur.
 
+## Adres ve sertifika
+
+`PASSBOX_DOMAIN` bir alan adı ya da sunucunun herkese açık IPv4 adresidir. Let's Encrypt sertifikasını Nginx'in ACME modülü alır ve yeniler. ACME durumu `acme` volume'ünde durur; silinirse her başlatma yeni sertifika ister ve Let's Encrypt sınırına takılabilir.
+
+IP adresiyle kurulumda iki şey değişir, ikisini de `nginx/entrypoint.d/18-passbox.envsh` ayarlar:
+
+- Let's Encrypt, IP adresine yalnızca `shortlived` profiliyle ve 160 saatliğine sertifika verir. Modül onu Let's Encrypt'in önerdiği zamanda, öneri yoksa ömrünün yarısında yeniler. Doğrulama 80 portundan geldiği için bu port hep açık kalmalıdır.
+- Tarayıcı bir IP'ye bağlanırken TLS'te ad bildirmez (SNI yoktur). Bu bağlantıyı PassBox karşılar. Alan adıyla kurulumda ise reddeder, böylece sunucunun IP'sini tarayan biri alan adını öğrenemez.
+
 ## Kurulum biçimleri
 
-- **Doğrudan:** `docker-compose.yml`. Nginx 80 ve 443'ü dinler, Let's Encrypt sertifikasını kendi ACME modülüyle alır ve yeniler. ACME durumu `acme` volume'ünde durur; silinirse her başlatma yeni sertifika ister ve Let's Encrypt sınırına takılabilir.
-- **Başka bir proxy'nin arkasında:** `docker-compose.proxy.yml` eklenir. Nginx yalnızca `127.0.0.1:8080`'i dinler, TLS'i dıştaki proxy sonlandırır.
-- **Container olan bir proxy'nin arkasında:** Buna ek olarak `docker-compose.proxy-network.yml` kullanılır. PassBox sunucuda hiçbir port açmaz; Nginx'i `passbox-proxy` ağına `passbox` adıyla katılır. Ağı dıştaki proxy'nin projesi oluşturur, böylece o proje PassBox olmadan da açılabilir. Ağda yalnızca iki proxy bulunur, çünkü aralarındaki trafik şifresizdir ve aynı ağdaki bir container onu ele geçirebilir.
+- **Doğrudan:** `docker-compose.yml`. Nginx 80 ve 443'ü dinler.
+- **Kendi HTTPS portunda:** 80 ve 443'ü başka bir web sunucusu kullanıyorsa `PASSBOX_HTTPS_PORT` ile başka bir port seçilir ve HTTPS'i yine PassBox sağlar. Let's Encrypt yalnızca 80'e geldiği için öteki sunucu, PassBox'un adresine 80'den gelen istekleri PassBox'a iletir. Bu isteklerde gizli bir şey yoktur: ya sertifika doğrulaması ya da HTTPS'e yönlendirmedir.
+- **Başka bir proxy'nin arkasında:** `docker-compose.proxy.yml` eklenir. Nginx yalnızca `127.0.0.1:8080`'i dinler, TLS'i dıştaki proxy sonlandırır. Dıştaki proxy `X-Forwarded-For` başlığına istemcinin adresini yazar; PassBox yalnızca bu başlıktaki son adrese güvenir.
 
-Dıştaki proxy `X-Forwarded-For` başlığına istemcinin adresini yazar. PassBox yalnızca bu başlıktaki son adrese güvenir.
+Öteki web sunucusu bir container'sa son iki biçime `docker-compose.proxy-network.yml` eklenir. Nginx, `passbox-proxy` ağına `passbox` adıyla katılır. Ağı öteki projenin Compose dosyası oluşturur, böylece o proje PassBox olmadan da açılabilir. Ağda yalnızca iki web sunucusu bulunur: proxy arkasındaki kurulumda aralarındaki trafik şifresizdir ve aynı ağdaki bir container onu ele geçirebilir.
+
+Nginx, Django'ya `Host` başlığını portuyla birlikte iletir. Django, isteğin PassBox'un kendi sayfasından geldiğini bu değeri tarayıcının `Origin` başlığıyla karşılaştırarak anlar; port eksik olsaydı 443 dışındaki kurulumda veri değiştiren her istek reddedilirdi.
 
 Nginx, API'ye `web` yerine `passbox-web` adıyla bağlanır. `web` yaygın bir addır; Nginx'in katıldığı ağda başka bir projenin `web` servisi varsa istekler ona gidebilirdi.
 

@@ -66,6 +66,8 @@ Açık kayıt modunda, zaten kayıtlı bir e-postayla yapılan deneme aynı yan�
 
 - Sunucuyu yöneten kişi arayüz kodunu değiştirip yeni girilen parolaları çalabilir. README bunu açıkça yazar, sürümler imzalanır.
 - HTTPS'i PassBox yerine başka biri sonlandırıyorsa (aynı sunucudaki bir proxy ya da Cloudflare gibi bir servis), o da aynı konumdadır.
+- Tarayıcılar HSTS'i IP adreslerine uygulamaz. PassBox IP ile kurulduysa adresi `http://` ile açan kişiyi yalnızca tarayıcısının önce HTTPS'i denemesi korur. Tarayıcı bunu yapmıyorsa ilk istek şifresiz gider ve ağdaki bir saldırgan kişiyi sahte bir sayfaya yönlendirebilir. Adres `https://` ile kaydedilip hep oradan açılmalıdır.
+- Cookie'ler porta göre ayrılmaz. Aynı adresin başka bir portundaki HTTPS uygulaması, PassBox'un oturum cookie'sini alabilir.
 - Sunucu e-postaları, kayıt sayısını, yaklaşık kayıt boyutlarını ve işlem saatlerini görür.
 - Sunucu bir kaydı silebilir ya da eski içeriği eski `revision` değeriyle birlikte geri getirebilir; tarayıcı bunu fark etmez. Eski içeriği yeni `revision` ile sunarsa ya da başka bir kaydın yerine koyarsa tarayıcı açmayı reddeder.
 - Master Password ve Recovery Key birlikte kaybolursa kasa bir daha açılamaz.

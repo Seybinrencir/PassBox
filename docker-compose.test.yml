@@ -1,10 +1,7 @@
-# Bütün yığını gerçek alan adı olmadan sınamak için; scripts/smoke_test.py kullanır.
+# Bütün yığını yerelde sınamak için; scripts/smoke_test.py kullanır.
 # Let's Encrypt'in yerini Pebble, SMTP sunucusunun yerini Mailpit alır.
 services:
   nginx:
-    ports: !override
-      - "127.0.0.1:${PASSBOX_TEST_HTTP_PORT:-80}:80"
-      - "127.0.0.1:${PASSBOX_TEST_HTTPS_PORT:-443}:443"
     environment:
       ACME_DIRECTORY_URL: https://pebble:14000/dir
       ACME_CA_BUNDLE: /run/pebble-ca.pem
@@ -47,5 +44,9 @@ configs:
         "certificate": "/test/certs/localhost/cert.pem",
         "privateKey": "/test/certs/localhost/key.pem",
         "httpPort": 80,
-        "tlsPort": 443
+        "tlsPort": 443,
+        "profiles": {
+          "classic": {"description": "90 gün", "validityPeriod": 7776000},
+          "shortlived": {"description": "160 saat", "validityPeriod": 576000}
+        }
       }}

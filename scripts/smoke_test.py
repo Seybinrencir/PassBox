@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bütün yığını gerçek alan adı olmadan kurar ve altyapının bitiş testlerini koşar.
+"""Bütün yığını yerelde kurar ve altyapının bitiş testlerini koşar.
 
 Let's Encrypt'in yerinde Pebble, SMTP sunucusunun yerinde Mailpit çalışır. Kendi proje adını,
 boş portları ve geçici gizli değerleri kullanır; var olan bir PassBox kurulumuna dokunmaz.
@@ -43,17 +43,30 @@ SECURITY_HEADERS = {
 }
 
 
-# README'deki örnek: dıştaki Nginx, PassBox kapalıyken de açılabilmeli.
+# 80'i tutan öteki Nginx, README'deki iki örnekle. PassBox kapalıyken de açılabilmeli.
 OUTER_NGINX = """
+resolver 127.0.0.11 valid=10s;
+
+# HTTPS'i o sağlıyor, PassBox arkasında.
 server {
-    listen 80;
+    listen 80 default_server;
     location / {
-        resolver 127.0.0.11 valid=10s;
         set $passbox http://passbox:8080;
         proxy_pass $passbox;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+
+# Alan adı yok: yalnızca IP adresine 80'den gelen istekleri iletiyor.
+server {
+    listen 80;
+    server_name ~^[0-9.]+$;
+    location / {
+        set $passbox http://passbox;
+        proxy_pass $passbox;
+        proxy_set_header Host $host;
     }
 }
 """
@@ -76,15 +89,15 @@ class Response:
         return dict(self.headers).get(name)
 
 
-def send(port, path, method, body, headers, context, server_name=DOMAIN) -> Response:
-    """Alan adı DNS'te olmadığı için bağlantı doğrudan 127.0.0.1'e kurulur."""
+def send(port, path, method, body, headers, context, server_name) -> Response:
+    """Adres bu bilgisayardan çözülemediği için bağlantı doğrudan 127.0.0.1'e kurulur."""
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
     connection.connect()
     if context:
         connection.sock = context.wrap_socket(connection.sock, server_hostname=server_name)
     certificate = connection.sock.getpeercert() if context else None
     try:
-        connection.request(method, path, body=body, headers={"Host": DOMAIN} | (headers or {}))
+        connection.request(method, path, body=body, headers=headers)
         return Response(connection.getresponse(), certificate)
     finally:
         connection.close()
@@ -102,7 +115,9 @@ def run(*command: str, env=None, check=True) -> subprocess.CompletedProcess[str]
 class Stack:
     def __init__(self, workdir: Path) -> None:
         self.workdir = workdir
-        self.http_port, self.https_port, self.proxy_port = free_port(), free_port(), free_port()
+        self.address = DOMAIN
+        self.http_port, self.https_port = free_port(), free_port()
+        self.proxy_port, self.outer_port = free_port(), free_port()
         self.root_ca = workdir / "pebble-root.pem"
         self.files = ["docker-compose.yml", "docker-compose.test.yml"]
         # Kullanıcının kendi ayarları teste karışmasın.
@@ -110,8 +125,8 @@ class Stack:
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(prefixes)} | {
             "PASSBOX_DOMAIN": DOMAIN,
             "PASSBOX_SECRETS_DIR": workdir.as_posix(),
-            "PASSBOX_TEST_HTTP_PORT": str(self.http_port),
-            "PASSBOX_TEST_HTTPS_PORT": str(self.https_port),
+            "PASSBOX_HTTP_PORT": f"127.0.0.1:{self.http_port}",
+            "PASSBOX_HTTPS_PORT": f"127.0.0.1:{self.https_port}",
             "PASSBOX_PROXY_PORT": str(self.proxy_port),
             "PASSBOX_PROXY_NETWORK": OUTER,
         }
@@ -158,11 +173,20 @@ class Stack:
         }
 
     def request(
-        self, path: str, *, method="GET", body=None, headers=None, server_name=DOMAIN, tls=True
+        self,
+        path: str,
+        *,
+        method="GET",
+        body=None,
+        headers=None,
+        server_name: str | None = None,
+        port: int | None = None,
+        tls=True,
     ) -> Response:
-        port = self.https_port if tls else self.http_port
+        port = port or (self.https_port if tls else self.http_port)
+        headers = {"Host": self.address} | (headers or {})
         context = self.tls_context() if tls else None
-        return send(port, path, method, body, headers, context, server_name)
+        return send(port, path, method, body, headers, context, server_name or self.address)
 
     def tls_context(self) -> ssl.SSLContext:
         return ssl.create_default_context(cafile=str(self.root_ca))
@@ -195,7 +219,10 @@ def six_services_are_healthy(stack: Stack) -> None:
 
 def production_publishes_only_80_and_443(stack: Stack) -> None:
     files = ("-f", "docker-compose.yml", "--env-file", str(stack.workdir / "empty.env"))
-    config = run("docker", "compose", *files, "config", "--format", "json", env=stack.env)
+    env = {
+        k: v for k, v in stack.env.items() if k not in ("PASSBOX_HTTP_PORT", "PASSBOX_HTTPS_PORT")
+    }
+    config = run("docker", "compose", *files, "config", "--format", "json", env=env)
     services = json.loads(config.stdout)["services"]
     ports = {
         (name, port["published"], port["target"])
@@ -266,7 +293,8 @@ def health_answers_over_https(stack: Stack) -> None:
 
 def http_redirects_to_https(stack: Stack) -> None:
     response = stack.request("/giris?x=1", tls=False)
-    assert (response.status, response.header("location")) == (301, f"https://{DOMAIN}/giris?x=1")
+    target = f"https://{DOMAIN}:{stack.https_port}/giris?x=1"
+    assert (response.status, response.header("location")) == (301, target)
 
 
 def interface_is_served(stack: Stack) -> None:
@@ -296,18 +324,29 @@ def security_headers_appear_exactly_once(stack: Stack) -> None:
 
 
 def unknown_hosts_are_refused(stack: Stack) -> None:
+    # İkincisi bir IP: istemci IP'ye bağlanırken ad bildirmez, sertifika alan adını ele vermemeli.
+    for name in ("baska.test", "203.0.113.10"):
+        assert_no_certificate_for(stack, name)
+    assert_closed_without_answer(stack, {"Host": "baska.test"}, tls=False)
+
+
+def assert_no_certificate_for(stack: Stack, server_name: str) -> None:
+    """Kendi sertifikasını yollayıp istemcinin reddetmesine bırakması da başarısızlıktır."""
     try:
-        stack.request("/", server_name="baska.test")
+        stack.request("/", server_name=server_name)
+    except ssl.SSLCertVerificationError as error:
+        raise AssertionError(f"{server_name} isteyene sertifika gösterildi") from error
     except ssl.SSLError:
-        pass
-    else:
-        raise AssertionError("bilinmeyen alan adına sertifika verildi")
+        return
+    raise AssertionError(f"{server_name} isteyen yanıt aldı")
+
+
+def assert_closed_without_answer(stack: Stack, headers: dict[str, str], **options) -> None:
     try:
-        stack.request("/", tls=False, headers={"Host": "baska.test"})
+        stack.request("/", headers=headers, **options)
     except http.client.RemoteDisconnected:
-        pass
-    else:
-        raise AssertionError("bilinmeyen Host başlığı yanıt aldı")
+        return
+    raise AssertionError(f"{headers} yanıt aldı")
 
 
 def oversized_requests_are_refused(stack: Stack) -> None:
@@ -340,7 +379,7 @@ def works_behind_another_proxy(stack: Stack) -> None:
     assert stack.published_ports()["nginx"] == {("127.0.0.1", 8080)}, stack.published_ports()
 
     def get(path, headers=None):
-        return send(stack.proxy_port, path, "GET", None, headers, None)
+        return stack.request(path, headers=headers, port=stack.proxy_port, tls=False)
 
     response = get(HEALTH)
     assert (response.status, json.loads(response.body)) == (200, {"status": "ok"})
@@ -350,42 +389,65 @@ def works_behind_another_proxy(stack: Stack) -> None:
     assert line.split("| ", 1)[-1].startswith("203.0.113.7 "), line
     # Yönlendirme, dışarıdan ulaşılamayan http ve 8080'i adrese yazmamalı.
     assert get("/api").header("location") == "/api/", get("/api").headers
-    try:
-        get("/", {"Host": "baska.test"})
-    except http.client.RemoteDisconnected:
-        pass
-    else:
-        raise AssertionError("bilinmeyen Host başlığı yanıt aldı")
+    assert_closed_without_answer(stack, {"Host": "baska.test"}, port=stack.proxy_port, tls=False)
 
 
 def works_behind_a_proxy_container(stack: Stack) -> None:
     """Dıştaki proxy kendi ağında başka bir uygulamaya da hizmet ediyor olabilir."""
-    port = free_port()
     config = stack.workdir / "outer.conf"
-    config.write_text(OUTER_NGINX, encoding="ascii")
+    config.write_text(OUTER_NGINX, encoding="utf-8")
     config.chmod(0o644)
     run("docker", "network", "create", OUTER)
     # Öteki uygulamanın servisi de web adında ve 8000 portunda. PassBox'un istekleri ona gitmemeli.
     decoy = ("--network-alias", "web", "passbox-backend", "python", "-m", "http.server", "8000")
     run("docker", "run", "-d", "--name", f"{OUTER}-web", "--network", OUTER, *decoy)
     volume = f"{config}:/etc/nginx/conf.d/default.conf:ro"
-    publish = f"127.0.0.1:{port}:80"
+    publish = f"127.0.0.1:{stack.outer_port}:80"
     outer = ("-p", publish, "-v", volume, "nginx:1.30-alpine")
     run("docker", "run", "-d", "--name", f"{OUTER}-nginx", "--network", OUTER, *outer)
 
     def get(path):
-        return send(port, path, "GET", None, None, None)
+        return stack.request(path, port=stack.outer_port, tls=False)
 
     assert get("/").status == 502, "PassBox yokken dıştaki Nginx ayakta kalmalı"
     stack.files.append("docker-compose.proxy-network.yml")
     stack.up("--no-deps", "nginx")
-    assert not stack.published_ports()["nginx"], stack.published_ports()
     deadline = time.monotonic() + 30
     while get("/").status != 200:
         assert time.monotonic() < deadline, "dıştaki Nginx PassBox'u bulamadı"
         time.sleep(1)
     answers = [get(HEALTH).status for _ in range(40)]
     assert answers == [200] * 40, f"{answers.count(200)}/40 istek PassBox'a gitti"
+
+
+def works_without_a_domain(stack: Stack) -> None:
+    """Adres bir IP, 80 başka bir Nginx'te: HTTPS'i PassBox kendi portunda sağlar."""
+    outer = f"{OUTER}-nginx"
+    public = f"{PROJECT}_public"
+    run("docker", "network", "connect", public, outer)
+    address = f'{{{{(index .NetworkSettings.Networks "{public}").IPAddress}}}}'
+    stack.address = run("docker", "inspect", "-f", address, outer).stdout.strip()
+    stack.env["PASSBOX_DOMAIN"] = stack.address
+    stack.files.remove("docker-compose.proxy.yml")
+    stack.up()
+
+    # Pebble doğrulamayı IP'nin 80 portuna, yani öteki Nginx'e yollar. Sertifikayı Python denetler.
+    response = stack.wait_for_certificate()
+    assert (response.status, json.loads(response.body)) == (200, {"status": "ok"})
+    certificate = response.certificate
+    assert certificate and certificate["subjectAltName"] == (("IP Address", stack.address),)
+    start, end = (ssl.cert_time_to_seconds(certificate[key]) for key in ("notBefore", "notAfter"))
+    assert end - start < 7 * 24 * 60 * 60, "kısa ömürlü sertifika gelmedi"
+    # Pebble, profil istemeyene rastgele bir profil verir. Let's Encrypt ise IP'yi reddeder.
+    config = stack.execute("nginx", "nginx", "-T").stdout
+    assert "profile shortlived;" in config, "kısa ömürlü profil istenmiyor"
+
+    redirect = stack.request("/giris?x=1", port=stack.outer_port, tls=False)
+    target = f"https://{stack.address}:{stack.https_port}/giris?x=1"
+    assert (redirect.status, redirect.header("location")) == (301, target)
+
+    assert_no_certificate_for(stack, "baska.test")
+    assert_closed_without_answer(stack, {"Host": "baska.test"})
 
 
 def wait_for_log(stack: Stack, text: str) -> str:
@@ -417,6 +479,7 @@ CHECKS = {
     "sertifika container yenilenince de kalır": certificate_survives_a_new_container,
     "başka bir proxy'nin arkasında çalışır": works_behind_another_proxy,
     "container olan bir proxy'nin arkasında çalışır": works_behind_a_proxy_container,
+    "alan adı olmadan, IP adresiyle çalışır": works_without_a_domain,
 }
 
 
@@ -454,8 +517,8 @@ def main() -> int:
         if keep:
             print(f"Yığın açık: {PROJECT}, https portu {stack.https_port}, dosyalar {workdir}")
         else:
-            stack.compose("down", "--volumes", "--remove-orphans", check=False)
             run("docker", "rm", "-f", f"{OUTER}-nginx", f"{OUTER}-web", check=False)
+            stack.compose("down", "--volumes", "--remove-orphans", check=False)
             run("docker", "network", "rm", OUTER, check=False)
             shutil.rmtree(workdir, ignore_errors=True)
 

@@ -12,4 +12,5 @@ RUN rm /etc/nginx/conf.d/default.conf && install -d -o nginx -g nginx -m 0700 /v
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/snippets/ /etc/nginx/snippets/
 COPY nginx/templates/ /etc/nginx/templates/
+COPY --chmod=755 nginx/entrypoint.d/ /docker-entrypoint.d/
 COPY --from=frontend /src/dist/ /usr/share/nginx/html/
