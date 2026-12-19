@@ -1,0 +1,85 @@
+"""prod ayarları ayrı bir süreçte yüklenir; bu sürecin dev ayarlarına karışmaz."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+BACKEND = Path(__file__).resolve().parents[1]
+SHOW = """
+import json
+from django.conf import settings as s
+names = ["ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "PASSBOX_URL", "EMAIL_USE_TLS", "EMAIL_USE_SSL"]
+print(json.dumps({name: getattr(s, name) for name in names}))
+"""
+
+
+@pytest.fixture
+def run(tmp_path):
+    (tmp_path / "django_secret_key").write_text("k" * 64 + "0123456789abcdef\n")
+    (tmp_path / "postgres_password").write_text("parola\n")
+
+    def run(*command, **variables):
+        # Geliştiricinin kendi ortamındaki ayarlar sonucu değiştirmesin.
+        prefixes = ("PASSBOX_", "EMAIL_", "POSTGRES_", "REDIS_", "DJANGO_")
+        env = {key: value for key, value in os.environ.items() if not key.startswith(prefixes)}
+        env |= {
+            "DJANGO_SETTINGS_MODULE": "config.settings.prod",
+            "PASSBOX_SECRETS_DIR": str(tmp_path),
+            "PASSBOX_HOST": "203.0.113.10",
+            "PYTHONIOENCODING": "utf-8",
+            **variables,
+        }
+        return subprocess.run(
+            [sys.executable, *command], cwd=BACKEND, env=env, capture_output=True, encoding="utf-8"
+        )
+
+    return run
+
+
+def test_passes_djangos_deployment_checks(run):
+    result = run("manage.py", "check", "--deploy", "--fail-level", "WARNING")
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("host", "port", "url"),
+    [
+        ("203.0.113.10", "8443", "https://203.0.113.10:8443"),
+        ("203.0.113.10", "127.0.0.1:9443", "https://203.0.113.10:9443"),
+        ("passbox.example.com", "443", "https://passbox.example.com"),
+        ("localhost", "", "https://localhost"),
+    ],
+)
+def test_knows_its_public_address(run, host, port, url):
+    result = run("-c", SHOW, PASSBOX_HOST=host, PASSBOX_HTTPS_PORT=port)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "ALLOWED_HOSTS": [host],
+        "CSRF_TRUSTED_ORIGINS": [url],
+        "PASSBOX_URL": url,
+        "EMAIL_USE_TLS": True,
+        "EMAIL_USE_SSL": False,
+    }
+
+
+@pytest.mark.parametrize(
+    ("variables", "message"),
+    [
+        ({"PASSBOX_HOST": ""}, "PASSBOX_HOST tanımlı değil"),
+        ({"PASSBOX_HOST": "https://passbox.example.com"}, "PASSBOX_HOST https://"),
+        ({"PASSBOX_HOST": "Passbox.example.com"}, "PASSBOX_HOST https://"),
+        ({"PASSBOX_HOST": "203.0.113.999"}, "PASSBOX_HOST https://"),
+        ({"PASSBOX_HOST": "203.0.113.10; return 200"}, "PASSBOX_HOST https://"),
+        # Büyük harfle yazılan değer e-postayı sessizce şifresiz yollamamalı.
+        ({"EMAIL_SECURITY": "STARTTLS"}, "EMAIL_SECURITY şunlardan biri"),
+        ({"PASSBOX_SECRETS_DIR": "/yok"}, "django_secret_key gizli değeri yok"),
+    ],
+)
+def test_refuses_to_start_with_a_wrong_value(run, variables, message):
+    result = run("-c", SHOW, **variables)
+    assert result.returncode != 0
+    assert message in result.stderr
