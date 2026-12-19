@@ -4,13 +4,13 @@ Bu dosya projenin tek planıdır; depoda çalışan herkes ve her kod ajanı iç
 
 ## Durum
 
-**Şu anki aşama: 1 (Altyapı).** Bitiş testleri yerelde ve GitHub Actions'ta `scripts/smoke_test.py` ile geçiyor. Gerçek sunucuda henüz denenmedi; orada da geçmeden aşama bitmiş sayılmaz.
+**Aşama 1 (Altyapı) 2026-12-19'da kapandı, sırada Aşama 2 (Şifreleme motoru) var.** Aşama 1'in bitiş testleri yerelde ve GitHub Actions'ta `scripts/smoke_test.py` ile, gerçek sunucuda elle denetlendi. Sunucudan gelen çıktıda yalnızca `beat`'in `healthy` durumu yoktu; proje sahibi aşamayı bu haliyle kapattı, Aşama 2'ye başlarken `docker compose ps` ile bakılacak.
 
 Bir aşama, bitiş testlerinin hepsi geçince biter. Proje sahibi onaylamadan sonraki aşamaya geçilmez.
 
 | Aşama | Sonuç | Durum |
 | --- | --- | --- |
-| 1. Altyapı | Boş uygulama sunucuda HTTPS ile açılır | Yerelde ve GitHub'da geçti, sunucu denemesi bekliyor |
+| 1. Altyapı | Boş uygulama sunucuda HTTPS ile açılır | Bitti (2026-12-19) |
 | 2. Şifreleme motoru | Anahtar türetme, kayıt şifreleme ve kurtarma testlerden geçer | Başlamadı |
 | 3. Hesap ve oturum | Kullanıcı davetle kaydolur, giriş yapar, kasasını açar | Başlamadı |
 | 4. Kasa | Beş kayıt türü eklenir, düzenlenir, aranır | Başlamadı |
@@ -32,6 +32,7 @@ PassBox, herkesin kendi sunucusuna Docker Compose ile kurduğu, çok kullanıcı
 | Oturum | Django oturumu ve HttpOnly cookie | JavaScript oturum bilgisini okuyamaz, sunucu istediği oturumu hemen kapatabilir |
 | Kayıt türleri | Giriş bilgisi, API anahtarı, SSH, veritabanı, güvenli not | Beşi de ilk sürümde herkese açıktır |
 | Lisans | AGPL-3.0 | PassBox'u değiştirip başkalarına sunan kişi de kodunu açar |
+| E-posta | İsteğe bağlı | Ayarlanmazsa davet linkini yönetici iletir, adres doğrulanmaz, kurtarma yalnızca Recovery Key ile yapılır ve uyarılar yalnızca uygulamada görünür. Herkese açık kayıt e-posta olmadan açılamaz |
 | Arayüz dili | Türkçe ve İngilizce | Metinler Aşama 1'den itibaren çeviri dosyalarındadır |
 
 ## Değişmez güvenlik kuralları
@@ -161,7 +162,7 @@ Argon2id ayarı, RFC 9106'nın belleği sınırlı ortamlar için önerdiği se�
 3. Recovery Key ekranda bir kez gösterilir. Kullanıcı kaydettiğini onaylamadan ilerleyemez.
 4. Sunucuya giriş anahtarı, kurtarma doğrulama anahtarı, salt, KDF ayarları ve VEK'in iki şifreli kopyası gider.
 
-Zaten kayıtlı bir e-postayla yapılan deneme aynı yanıtı alır. Durum yalnızca o adrese giden e-postada yazar.
+Zaten kayıtlı bir e-postayla yapılan deneme aynı yanıtı alır. Durum yalnızca o adrese giden e-postada yazar. E-posta ayarlı değilse kayıt yalnızca davetle yapılır ve yönetici kayıtlı bir adrese davet oluşturamaz.
 
 ### Giriş ve kilit açma
 
@@ -179,11 +180,11 @@ Zaten kayıtlı bir e-postayla yapılan deneme aynı yanıtı alır. Durum yaln�
 
 ### Kurtarma
 
-1. Kullanıcı e-postasına gelen kodu ve Recovery Key'ini girer. 2FA açıksa o kod da istenir.
+1. Kullanıcı Recovery Key'ini girer. E-posta ayarlıysa adresine gelen kod, 2FA açıksa onun kodu da istenir.
 2. Sunucu doğrulama anahtarını onaylar ve VEK'in kurtarma kopyasını verir.
 3. Kullanıcı yeni Master Password seçer ve yeni bir Recovery Key alır. Eski ikisi geçersiz olur, bütün oturumlar kapanır.
 
-2FA cihazını ve yedek kodlarını birlikte kaybeden kullanıcının 2FA'sını yönetici sıfırlayabilir. İşlem günlüğe yazılır ve kullanıcıya e-posta gider. Yönetici bununla kasayı açamaz; giriş için yine Master Password gerekir.
+2FA cihazını ve yedek kodlarını birlikte kaybeden kullanıcının 2FA'sını yönetici sıfırlayabilir. İşlem kullanıcının güvenlik geçmişine yazılır, e-posta ayarlıysa ona haber de gider. Yönetici bununla kasayı açamaz; giriş için yine Master Password gerekir.
 
 ### Modelin sınırları
 
@@ -194,6 +195,7 @@ Zaten kayıtlı bir e-postayla yapılan deneme aynı yanıtı alır. Durum yaln�
 - Tarayıcılar HSTS'i IP adreslerine uygulamaz. IP ile kurulan PassBox hep `https://` ile açılmalıdır.
 - Cookie'ler porta göre ayrılmaz. Aynı adresin başka bir portundaki HTTPS uygulaması PassBox'un oturum cookie'sini alabilir.
 - JavaScript belleği kesin olarak temizlenemez. Anahtar baytları sıfırlanır, ama parola metninin kopyaları bir süre bellekte kalabilir.
+- E-posta ayarlı değilse ve 2FA kapalıysa, Recovery Key'i ele geçiren kişi hesabı yalnızca onunla devralabilir ve kullanıcıya haber gitmez.
 - Master Password ve Recovery Key birlikte kaybolursa kasa bir daha açılamaz.
 
 ## Kayıt türleri
@@ -216,7 +218,7 @@ On üç tablo beş Django uygulamasına dağılır. Kayıt adı, türü ve klas�
 | --- | --- | --- | --- |
 | accounts | `User` | id (UUID), email, password, kdf_salt, kdf_params, email_verified_at, is_staff, is_active | `password`, giriş anahtarının Argon2id hash'idir; `is_staff` yöneticiyi gösterir |
 | accounts | `Invite` | email, token_hash, is_admin, created_by, expires_at, used_at | Tek kullanımlık, 72 saat geçerli |
-| accounts | `EmailCode` | user, purpose, code_hash, attempts, expires_at | E-posta doğrulama ve kurtarma |
+| accounts | `EmailCode` | user, purpose, code_hash, attempts, expires_at | E-posta doğrulama ve kurtarma; yalnızca e-posta ayarlıysa |
 | security | `UserSession` | user, session_key, user_agent, ip, last_seen_at | Oturum ve cihaz listesi |
 | security | `TotpDevice` | user, secret_encrypted, last_used_step, confirmed_at | Gizli anahtar, sunucunun kendi anahtarıyla şifreli |
 | security | `BackupCode` | user, code_hash, used_at | 2FA için 10 yedek kod |
@@ -241,12 +243,12 @@ Bütün endpoint'ler `/api/v1/` altındadır. `auth/` ile `health/` dışındaki
 | Giriş | `auth/csrf/` | GET | CSRF cookie'sini verir |
 | Giriş | `auth/prelogin/` | POST | Salt ve KDF ayarlarını verir |
 | Giriş | `auth/register/` | POST | Davetle ya da açık kayıtla hesap oluşturur |
-| Giriş | `auth/verify-email/` | POST | E-posta kodunu doğrular |
+| Giriş | `auth/verify-email/` | POST | E-posta ayarlıysa adresi kodla doğrular |
 | Giriş | `auth/login/` | POST | Giriş anahtarını doğrular |
 | Giriş | `auth/2fa/` | POST | TOTP kodunu ya da yedek kodu doğrular |
 | Giriş | `auth/logout/` | POST | Oturumu kapatır |
-| Giriş | `auth/recovery/start/` | POST | Kurtarma kodunu e-postayla yollar |
-| Giriş | `auth/recovery/verify/` | POST | Kodu ve Recovery Key'i doğrular, VEK'in kurtarma kopyasını verir |
+| Giriş | `auth/recovery/start/` | POST | E-posta ayarlıysa kurtarma kodunu yollar |
+| Giriş | `auth/recovery/verify/` | POST | Recovery Key'i, e-posta ayarlıysa kodu da doğrular; VEK'in kurtarma kopyasını verir |
 | Giriş | `auth/recovery/complete/` | POST | Yeni parola değerlerini ve yeni Recovery Key'i yazar |
 | Hesap | `account/` | GET | Profil ve KDF ayarları |
 | Hesap | `account/password/` | POST | Master Password değiştirir |
@@ -295,7 +297,7 @@ Bitiş testleri:
 - [x] PassBox dışarıya yalnızca 80 ve 443'ü (ya da `.env` içinde onların yerine seçilen portları) açar; 5432 ve 6379 kapalıdır.
 - [x] Worker test e-postası yollar; `web`, `db` ve `redis` internete çıkamaz.
 - [x] `/api/v1/health/` HTTPS üzerinden 200 döner.
-- [ ] Yukarıdakiler gerçek sunucuda da geçer.
+- [x] Yukarıdakiler gerçek sunucuda da geçer. E-posta isteğe bağlı olduğu için test e-postası orada yollanmadı.
 
 ### Aşama 2: Şifreleme motoru
 
@@ -325,9 +327,9 @@ Bitiş testleri:
 Sonuç: kullanıcı davetle kaydolur, giriş yapar ve boş kasasının kilidini açar.
 
 - [ ] `create_admin_invite` komutu ilk yöneticiye tek kullanımlık kayıt linki üretir; `createsuperuser` ve `changepassword` kapatılır
-- [ ] Davet, kayıt ve e-posta doğrulama; kayıtta `Vault`, iki `VaultKey` ve `RecoveryKit` birlikte oluşur
+- [ ] Davet ve kayıt; kayıtta `Vault`, iki `VaultKey` ve `RecoveryKit` birlikte oluşur. E-posta ayarlıysa adres kodla doğrulanır
 - [ ] `prelogin`, `login` ve `register` yanıtları e-posta kayıtlı olsa da olmasa da aynıdır
-- [ ] E-postalardaki linkler PassBox'un tam adresini taşır: alan adı ya da IP, 443 değilse portu da
+- [ ] Davet linki ve e-postalardaki linkler PassBox'un tam adresini taşır: alan adı ya da IP, 443 değilse portu da
 - [ ] Oturum cookie'si `__Host-` önekli, Secure, HttpOnly ve SameSite=Strict; oturum 7 gün geçerli
 - [ ] Giriş endpoint'lerinde `csrf_protect`, çünkü DRF oturumsuz isteklerde CSRF denetlemez
 - [ ] django-axes: e-posta ve IP başına 5 hatada 15 dakika kilit; giriş endpoint'lerine Nginx'te de istek sınırı
@@ -345,6 +347,7 @@ Bitiş testleri:
 - [ ] Beş hatalı denemeden sonra doğru parola da 15 dakika boyunca reddedilir.
 - [ ] Kullanılmış veya süresi dolmuş davet linki çalışmaz.
 - [ ] Kayıtlı bir e-postayla yapılan kayıt denemesi, yeni bir e-postadan ayırt edilemez.
+- [ ] E-posta ayarlanmamış bir kurulumda davetle kayıt ve giriş çalışır.
 
 ### Aşama 4: Kasa
 
@@ -375,9 +378,9 @@ Sonuç: kullanıcı 2FA açar, parolasını değiştirir, hesabını kurtarır v
 - [ ] TOTP gizli anahtarı sunucu anahtarıyla şifreli; kullanılmış kod ikinci kez kabul edilmez
 - [ ] TOTP adımında 5 hatada giriş baştan başlar; hatalar giriş kilidine de sayılır
 - [ ] Master Password değişikliği tek transaction'da; diğer oturumlar kapanır
-- [ ] Recovery Key ile kurtarma ve ardından yeni Recovery Key
+- [ ] Recovery Key ile kurtarma ve ardından yeni Recovery Key; e-posta ayarlıysa ek bir kodla
 - [ ] Oturum listesi, tek tek ve toplu kapatma
-- [ ] Güvenlik geçmişi ve e-posta bildirimleri: yeni cihaz, parola değişikliği, kurtarma, 2FA kapatma
+- [ ] Güvenlik geçmişi: yeni cihaz, parola değişikliği, kurtarma, 2FA kapatma. E-posta ayarlıysa aynı olaylar ayrıca bildirilir
 - [ ] Zayıf ve tekrarlanan parola raporu yalnızca tarayıcıda hesaplanır
 
 Dosyalar: `backend/apps/security/`, `backend/apps/audit/`, `frontend/src/features/security/`, `frontend/e2e/recovery.spec.ts`
@@ -387,15 +390,15 @@ Bitiş testleri:
 - [ ] 2FA açıkken kod doğrulanmadan şifreli VEK verilmez.
 - [ ] Parola değişikliği yarıda kesilirse eski parola çalışmaya devam eder.
 - [ ] Parola değişince diğer cihazların istekleri reddedilir.
-- [ ] Kurtarmadan sonra eski parola ve eski Recovery Key çalışmaz; kurtarma 2FA'yı atlatmaz.
+- [ ] Kurtarmadan sonra eski parola ve eski Recovery Key çalışmaz; kurtarma, e-posta ayarlı olsa da olmasa da 2FA'yı atlatmaz.
 
 ### Aşama 6: Yönetim paneli
 
 Sonuç: yönetici kullanıcıları ve sunucuyu yönetir, kasa içeriğine ulaşamaz.
 
 - [ ] Kullanıcı listesi: durum, son giriş, kayıt sayısı, hesap kapatma ve silme
-- [ ] Davet oluşturma ve iptal
-- [ ] Kayıt modu: yalnızca davet (varsayılan), herkese açık, kapalı
+- [ ] Davet oluşturma ve iptal; link oluşturulunca bir kez gösterilir, e-posta ayarlıysa ayrıca yollanır
+- [ ] Kayıt modu: yalnızca davet (varsayılan), herkese açık, kapalı. Herkese açık kayıt yalnızca e-posta ayarlıysa seçilebilir
 - [ ] Bütün kullanıcılar için 2FA zorunluluğu seçeneği
 - [ ] 2FA cihazını ve yedek kodlarını kaybeden kullanıcının 2FA'sını sıfırlama
 - [ ] Sistem durumu: PostgreSQL, Redis, worker, disk, son yedek. Aşama 7'ye kadar "yedek yok" görünür
@@ -486,4 +489,5 @@ Aşağıdakiler ilk plan metninde yoktu; proje sahibi onayladıktan sonra yukar�
 - Davet token'ının adresin `#` kısmında taşınması, TOTP deneme sınırı, kayıtta da e-postanın belli edilmemesi
 - `proxy` kipinde yalnızca son proxy adresine güvenilmesi, sayfalı kayıt listesi, yedekleme yazılana kadar "yedek yok" gösterimi
 - Yöneticinin 2FA sıfırlayabilmesi, AGPL-3.0, Türkçe ve İngilizce arayüz, alan adı olmadan IP ile kurulum
+- E-postanın isteğe bağlı olması: alan adı olmadan e-posta yollamak çoğu kurulumda uğraştırır, şifreleme ve giriş ise e-postaya bağlı değildir
 - `own` HTTPS kipi: alan adı olmayan ve 80 portu dolu bir sunucuda Let's Encrypt sertifikası, o portu kullanan siteye dokunmadan alınamaz
