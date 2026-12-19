@@ -1,0 +1,14 @@
+{
+  "language.label": "Language",
+  "status.title": "Installation status",
+  "status.server": "Server",
+  "status.server.loading": "Checking",
+  "status.server.ok": "Running",
+  "status.server.failed": "Not responding",
+  "status.connection": "Connection",
+  "status.connection.secure": "Encrypted",
+  "status.connection.insecure": "Not encrypted",
+  "status.insecureHelp": "The browser only allows the encryption needed to open the vault over HTTPS. Open the address with https://.",
+  "status.retry": "Try again",
+  "status.next": "Account and vault screens arrive in later phases."
+}

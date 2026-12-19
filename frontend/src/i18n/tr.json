@@ -1,0 +1,14 @@
+{
+  "language.label": "Dil",
+  "status.title": "Kurulum durumu",
+  "status.server": "Sunucu",
+  "status.server.loading": "Denetleniyor",
+  "status.server.ok": "Çalışıyor",
+  "status.server.failed": "Yanıt vermiyor",
+  "status.connection": "Bağlantı",
+  "status.connection.secure": "Şifreli",
+  "status.connection.insecure": "Şifresiz",
+  "status.insecureHelp": "Tarayıcı, kasayı açmak için gereken şifrelemeye yalnızca HTTPS'te izin verir. Adresi https:// ile aç.",
+  "status.retry": "Yeniden dene",
+  "status.next": "Hesap ve kasa ekranları sonraki aşamalarda gelecek."
+}
