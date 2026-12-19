@@ -1,0 +1,24 @@
+# Gizli değerler ve kuruluma özel ayarlar
+.env
+secrets/*
+!secrets/.gitkeep
+passbox-ca.crt
+
+# Backend
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Arayüz
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+
+# Araçlar
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
