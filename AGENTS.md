@@ -4,13 +4,13 @@ Bu dosya projenin tek planıdır; depoda çalışan herkes ve her kod ajanı iç
 
 ## Durum
 
-**Şu anki aşama: 1 (Altyapı).** Bitiş testleri yerelde `scripts/smoke_test.py` ile geçiyor. Gerçek sunucuda ve GitHub Actions'ta henüz denenmedi; ikisi de geçmeden aşama bitmiş sayılmaz.
+**Şu anki aşama: 1 (Altyapı).** Bitiş testleri yerelde ve GitHub Actions'ta `scripts/smoke_test.py` ile geçiyor. Gerçek sunucuda henüz denenmedi; orada da geçmeden aşama bitmiş sayılmaz.
 
 Bir aşama, bitiş testlerinin hepsi geçince biter. Proje sahibi onaylamadan sonraki aşamaya geçilmez.
 
 | Aşama | Sonuç | Durum |
 | --- | --- | --- |
-| 1. Altyapı | Boş uygulama sunucuda HTTPS ile açılır | Yerelde geçti, sunucu denemesi bekliyor |
+| 1. Altyapı | Boş uygulama sunucuda HTTPS ile açılır | Yerelde ve GitHub'da geçti, sunucu denemesi bekliyor |
 | 2. Şifreleme motoru | Anahtar türetme, kayıt şifreleme ve kurtarma testlerden geçer | Başlamadı |
 | 3. Hesap ve oturum | Kullanıcı davetle kaydolur, giriş yapar, kasasını açar | Başlamadı |
 | 4. Kasa | Beş kayıt türü eklenir, düzenlenir, aranır | Başlamadı |
@@ -285,7 +285,7 @@ Sonuç: boş uygulama sunucunun IP adresinde ya da alan adında HTTPS ile açıl
 - [x] Nginx: derlenmiş arayüz, `/api/` yönlendirmesi, sertifika, baştan açık CSP ve güvenlik başlıkları
 - [x] Üç HTTPS kipi: `own`, `letsencrypt`, `proxy`; sertifikalar kalıcı volume'de
 - [x] Gizli değerler Docker secrets dosyalarından; `.env.example` ve tek komutluk `scripts/setup.sh`
-- [ ] GitHub Actions: ruff, pytest, tsc, ESLint, Vitest, imaj derleme ve yığın testi
+- [x] GitHub Actions: ruff, pytest, tsc, ESLint, Vitest, imaj derleme ve yığın testi
 
 Dosyalar: `docker-compose*.yml`, `nginx/`, `backend/config/settings/`, `backend/apps/accounts/models.py`, `frontend/vite.config.ts`, `scripts/`, `.github/workflows/ci.yml`
 
