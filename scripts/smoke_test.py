@@ -28,6 +28,7 @@ PROJECT = "passbox-smoke"
 DOMAIN = "passbox.test"
 SERVICES = {"nginx", "web", "worker", "beat", "db", "redis"}
 PEBBLE_IMAGE = "ghcr.io/letsencrypt/pebble:2.10.3"
+OUTER = "passbox-smoke-outer"
 HEALTH = "/api/v1/health/"
 SECURITY_HEADERS = {
     "content-security-policy",
@@ -40,6 +41,22 @@ SECURITY_HEADERS = {
     "cross-origin-embedder-policy",
     "cross-origin-resource-policy",
 }
+
+
+# README'deki örnek: dıştaki Nginx, PassBox kapalıyken de açılabilmeli.
+OUTER_NGINX = """
+server {
+    listen 80;
+    location / {
+        resolver 127.0.0.11 valid=10s;
+        set $passbox http://passbox:8080;
+        proxy_pass $passbox;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+"""
 
 
 def free_port() -> int:
@@ -96,6 +113,7 @@ class Stack:
             "PASSBOX_TEST_HTTP_PORT": str(self.http_port),
             "PASSBOX_TEST_HTTPS_PORT": str(self.https_port),
             "PASSBOX_PROXY_PORT": str(self.proxy_port),
+            "PASSBOX_PROXY_NETWORK": OUTER,
         }
 
     def prepare(self) -> None:
@@ -330,12 +348,44 @@ def works_behind_another_proxy(stack: Stack) -> None:
     get("/proxy-arkasi", {"X-Forwarded-For": "198.51.100.1, 203.0.113.7"})
     line = wait_for_log(stack, "/proxy-arkasi")
     assert line.split("| ", 1)[-1].startswith("203.0.113.7 "), line
+    # Yönlendirme, dışarıdan ulaşılamayan http ve 8080'i adrese yazmamalı.
+    assert get("/api").header("location") == "/api/", get("/api").headers
     try:
         get("/", {"Host": "baska.test"})
     except http.client.RemoteDisconnected:
         pass
     else:
         raise AssertionError("bilinmeyen Host başlığı yanıt aldı")
+
+
+def works_behind_a_proxy_container(stack: Stack) -> None:
+    """Dıştaki proxy kendi ağında başka bir uygulamaya da hizmet ediyor olabilir."""
+    port = free_port()
+    config = stack.workdir / "outer.conf"
+    config.write_text(OUTER_NGINX, encoding="ascii")
+    config.chmod(0o644)
+    run("docker", "network", "create", OUTER)
+    # Öteki uygulamanın servisi de web adında ve 8000 portunda. PassBox'un istekleri ona gitmemeli.
+    decoy = ("--network-alias", "web", "passbox-backend", "python", "-m", "http.server", "8000")
+    run("docker", "run", "-d", "--name", f"{OUTER}-web", "--network", OUTER, *decoy)
+    volume = f"{config}:/etc/nginx/conf.d/default.conf:ro"
+    publish = f"127.0.0.1:{port}:80"
+    outer = ("-p", publish, "-v", volume, "nginx:1.30-alpine")
+    run("docker", "run", "-d", "--name", f"{OUTER}-nginx", "--network", OUTER, *outer)
+
+    def get(path):
+        return send(port, path, "GET", None, None, None)
+
+    assert get("/").status == 502, "PassBox yokken dıştaki Nginx ayakta kalmalı"
+    stack.files.append("docker-compose.proxy-network.yml")
+    stack.up("--no-deps", "nginx")
+    assert not stack.published_ports()["nginx"], stack.published_ports()
+    deadline = time.monotonic() + 30
+    while get("/").status != 200:
+        assert time.monotonic() < deadline, "dıştaki Nginx PassBox'u bulamadı"
+        time.sleep(1)
+    answers = [get(HEALTH).status for _ in range(40)]
+    assert answers == [200] * 40, f"{answers.count(200)}/40 istek PassBox'a gitti"
 
 
 def wait_for_log(stack: Stack, text: str) -> str:
@@ -366,6 +416,7 @@ CHECKS = {
     "istemci IP adresini uyduramaz, sorgu dizesi günlüğe yazılmaz": client_cannot_forge_its_address,
     "sertifika container yenilenince de kalır": certificate_survives_a_new_container,
     "başka bir proxy'nin arkasında çalışır": works_behind_another_proxy,
+    "container olan bir proxy'nin arkasında çalışır": works_behind_a_proxy_container,
 }
 
 
@@ -404,6 +455,8 @@ def main() -> int:
             print(f"Yığın açık: {PROJECT}, https portu {stack.https_port}, dosyalar {workdir}")
         else:
             stack.compose("down", "--volumes", "--remove-orphans", check=False)
+            run("docker", "rm", "-f", f"{OUTER}-nginx", f"{OUTER}-web", check=False)
+            run("docker", "network", "rm", OUTER, check=False)
             shutil.rmtree(workdir, ignore_errors=True)
 
     print()

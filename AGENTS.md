@@ -72,6 +72,7 @@ docs/                  architecture, security; sonra crypto, installation
 secrets/               gizli değerler, repoya girmez
 docker-compose.yml         altı servisle asıl kurulum
 docker-compose.proxy.yml   80/443'ü başka bir proxy kullanıyorsa
+docker-compose.proxy-network.yml   o proxy de bir container'sa, ek olarak
 docker-compose.dev.yml     geliştirme için PostgreSQL, Redis, Mailpit
 docker-compose.test.yml    alan adı olmadan bütün yığını sınamak için
 ```

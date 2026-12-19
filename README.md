@@ -18,7 +18,7 @@ docker compose up -d --build
 docker compose ps               # altı servis de healthy olmalı
 ```
 
-Sertifika ilk açılışta Let's Encrypt'ten alınır ve kendiliğinden yenilenir. Alınamıyorsa nedeni `docker compose logs nginx` çıktısında yazar.
+Sertifika ilk açılışta Let's Encrypt'ten alınır ve kendiliğinden yenilenir. Alınamıyorsa nedeni `docker compose logs nginx` çıktısında yazar. PassBox yalnızca HTTPS ile çalışır; tarayıcılar şifreleme için gereken arayüzü güvenli olmayan bağlantıda kapatır.
 
 SMTP parolan varsa `secrets/email_password` dosyasına yaz, sonra e-postayı dene:
 
@@ -32,7 +32,9 @@ docker compose logs worker
 
 ### 80 ve 443 doluysa
 
-Aynı sunucuda başka bir proxy varsa `.env` içindeki `COMPOSE_FILE` satırını aç. PassBox o zaman yalnızca `127.0.0.1:8080`'i dinler, HTTPS'i dıştaki proxy sağlar. Nginx için örnek:
+Aynı sunucuda bu portları kullanan başka bir proxy varsa HTTPS'i o sağlar, PassBox arkasında durur. `.env` içinde durumuna uyan `COMPOSE_FILE` satırını aç.
+
+**Proxy doğrudan sunucuda çalışıyorsa** PassBox yalnızca `127.0.0.1:8080`'i dinler. Nginx için örnek:
 
 ```nginx
 server {
@@ -42,13 +44,46 @@ server {
 
     location / {
         proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
     }
 }
 ```
 
-PassBox yalnızca HTTPS ile çalışır; tarayıcılar şifreleme için gereken arayüzü güvenli olmayan bağlantıda kapatır.
+**Proxy de bir container'sa** sunucunun `127.0.0.1` adresine ulaşamaz. İki proxy bunun yerine ayrı bir Docker ağında buluşur. Önce bu ağı öteki proxy'nin Compose dosyasına ekle:
+
+```yaml
+services:
+  nginx:                            # öteki projedeki proxy servisinin adı
+    networks: [default, passbox]
+
+networks:
+  passbox:
+    name: passbox-proxy
+    internal: true
+```
+
+Bu ağa başka container ekleme: iki proxy arasındaki trafik şifresizdir ve aynı ağdaki bir container onu ele geçirebilir. Öteki proxy'nin `location` bölümü şöyle olur:
+
+```nginx
+    location / {
+        # Adres değişkenle verilir. Doğrudan yazılsaydı PassBox kapalıyken bu Nginx hiç
+        # açılmaz, arkasındaki öteki siteler de kapanırdı.
+        resolver 127.0.0.11 valid=10s;
+        set $passbox http://passbox:8080;
+        proxy_pass $passbox;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+```
+
+Önce öteki proxy'yi yeniden başlat, sonra PassBox'u kur.
+
+### Alan adın Cloudflare'deyse
+
+PassBox'un DNS kaydını "DNS only" (gri bulut) yap. Turuncu bulut açıkken HTTPS'i Cloudflare sonlandırır: arayüz kodunu değiştirebilecek konuma gelir, PassBox da bütün kullanıcıları Cloudflare'in adreslerinden geliyor görür.
 
 ## Geliştirme
 

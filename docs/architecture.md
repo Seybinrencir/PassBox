@@ -21,6 +21,11 @@ Redis diske yazmaz. Kasa verisi yalnızca PostgreSQL'dedir; Redis silinirse en �
 
 - **Doğrudan:** `docker-compose.yml`. Nginx 80 ve 443'ü dinler, Let's Encrypt sertifikasını kendi ACME modülüyle alır ve yeniler. ACME durumu `acme` volume'ünde durur; silinirse her başlatma yeni sertifika ister ve Let's Encrypt sınırına takılabilir.
 - **Başka bir proxy'nin arkasında:** `docker-compose.proxy.yml` eklenir. Nginx yalnızca `127.0.0.1:8080`'i dinler, TLS'i dıştaki proxy sonlandırır.
+- **Container olan bir proxy'nin arkasında:** Buna ek olarak `docker-compose.proxy-network.yml` kullanılır. PassBox sunucuda hiçbir port açmaz; Nginx'i `passbox-proxy` ağına `passbox` adıyla katılır. Ağı dıştaki proxy'nin projesi oluşturur, böylece o proje PassBox olmadan da açılabilir. Ağda yalnızca iki proxy bulunur, çünkü aralarındaki trafik şifresizdir ve aynı ağdaki bir container onu ele geçirebilir.
+
+Dıştaki proxy `X-Forwarded-For` başlığına istemcinin adresini yazar. PassBox yalnızca bu başlıktaki son adrese güvenir.
+
+Nginx, API'ye `web` yerine `passbox-web` adıyla bağlanır. `web` yaygın bir addır; Nginx'in katıldığı ağda başka bir projenin `web` servisi varsa istekler ona gidebilirdi.
 
 PassBox yalnızca HTTPS ile kullanılabilir. Tarayıcılar Web Crypto'yu güvenli olmayan bağlantıda kapatır.
 

@@ -1,0 +1,15 @@
+# Dıştaki proxy de bir container'sa docker-compose.proxy.yml'ye ek olarak kullanılır.
+# Bir container, sunucunun 127.0.0.1 adresine ulaşamaz. Bu yüzden iki proxy ayrı bir Docker
+# ağında buluşur ve dıştaki, PassBox'u http://passbox:8080 adresinde bulur.
+# Ağı dıştaki proxy'nin projesi oluşturur; o proje PassBox olmadan da açılabilmelidir.
+services:
+  nginx:
+    ports: !reset []
+    networks:
+      proxy:
+        aliases: [passbox]
+
+networks:
+  proxy:
+    name: ${PASSBOX_PROXY_NETWORK:-passbox-proxy}
+    external: true

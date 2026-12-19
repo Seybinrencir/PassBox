@@ -49,7 +49,12 @@ services:
 
   web:
     <<: *backend
-    networks: [app, data]
+    networks:
+      app:
+        # Nginx başka bir projenin ağına da katılabilir ve orada da web adında bir servis
+        # olabilir. Nginx bu yüzden buraya benzersiz adla bağlanır.
+        aliases: [passbox-web]
+      data:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }

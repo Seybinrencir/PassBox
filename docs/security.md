@@ -65,6 +65,7 @@ Açık kayıt modunda, zaten kayıtlı bir e-postayla yapılan deneme aynı yan�
 ## Modelin sınırları
 
 - Sunucuyu yöneten kişi arayüz kodunu değiştirip yeni girilen parolaları çalabilir. README bunu açıkça yazar, sürümler imzalanır.
+- HTTPS'i PassBox yerine başka biri sonlandırıyorsa (aynı sunucudaki bir proxy ya da Cloudflare gibi bir servis), o da aynı konumdadır.
 - Sunucu e-postaları, kayıt sayısını, yaklaşık kayıt boyutlarını ve işlem saatlerini görür.
 - Sunucu bir kaydı silebilir ya da eski içeriği eski `revision` değeriyle birlikte geri getirebilir; tarayıcı bunu fark etmez. Eski içeriği yeni `revision` ile sunarsa ya da başka bir kaydın yerine koyarsa tarayıcı açmayı reddeder.
 - Master Password ve Recovery Key birlikte kaybolursa kasa bir daha açılamaz.
