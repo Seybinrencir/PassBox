@@ -1,0 +1,17 @@
+{
+  "app.tagline": "Kendi sunucunda çalışan parola yöneticisi",
+  "language.label": "Dil",
+  "notFound.title": "Sayfa bulunamadı",
+  "notFound.back": "Ana sayfaya dön",
+  "status.connection": "Güvenli bağlantı",
+  "status.connection.insecure": "Yok",
+  "status.connection.insecure.help": "PassBox yalnızca HTTPS ile çalışır. Adresin https:// ile başladığını denetle.",
+  "status.connection.secure": "Var",
+  "status.retry": "Yeniden dene",
+  "status.server": "Sunucu",
+  "status.server.checking": "Denetleniyor",
+  "status.server.down": "Yanıt vermiyor",
+  "status.server.down.help": "Servislerin durumunu sunucuda docker compose ps komutuyla görebilirsin.",
+  "status.server.ok": "Çalışıyor",
+  "status.title": "Kurulum durumu"
+}

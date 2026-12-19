@@ -1,0 +1,17 @@
+{
+  "app.tagline": "The password manager that runs on your own server",
+  "language.label": "Language",
+  "notFound.title": "Page not found",
+  "notFound.back": "Back to home",
+  "status.connection": "Secure connection",
+  "status.connection.insecure": "No",
+  "status.connection.insecure.help": "PassBox only works over HTTPS. Check that the address starts with https://.",
+  "status.connection.secure": "Yes",
+  "status.retry": "Try again",
+  "status.server": "Server",
+  "status.server.checking": "Checking",
+  "status.server.down": "Not responding",
+  "status.server.down.help": "Run docker compose ps on the server to see the state of each service.",
+  "status.server.ok": "Running",
+  "status.title": "Installation status"
+}
