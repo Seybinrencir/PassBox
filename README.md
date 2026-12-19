@@ -59,7 +59,7 @@ location / {
 
 ### E-posta
 
-`.env` içindeki `EMAIL_` satırlarını doldur, SMTP parolasını `secrets/email_password` dosyasına yaz. Sonra:
+E-posta isteğe bağlıdır, PassBox onsuz da çalışır. Kullanmak istersen `.env` içindeki `EMAIL_` satırlarını doldur, SMTP parolasını `secrets/email_password` dosyasına yaz. Sonra:
 
 ```bash
 docker compose up -d --force-recreate worker
