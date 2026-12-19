@@ -1,0 +1,38 @@
+# Geliştirme için yalnızca bağımlılıklar. Django ve Vite bilgisayarda doğrudan çalışır,
+# böylece kod değişikliği anında yansır. Kurulum için bu dosya kullanılmaz.
+name: passbox-dev
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: passbox
+      POSTGRES_DB: passbox
+      POSTGRES_PASSWORD: passbox
+      POSTGRES_INITDB_ARGS: --locale-provider=builtin --locale=C.UTF-8 --data-checksums
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, passbox, -d, passbox]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7.4
+    command: [redis-server, --save, "", --appendonly, "no"]
+    ports: ["127.0.0.1:6379:6379"]
+    tmpfs: [/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Yollanan e-postaları yakalar: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+
+volumes:
+  db-data:
