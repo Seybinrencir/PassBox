@@ -46,23 +46,23 @@ CONFIG
 fi
 
 # 825 gün, Apple cihazlarının kabul ettiği en uzun süredir. Bir yıldan az kalınca yenilenir.
+# Konu alanı (-subj /) bilerek boştur: Windows, alan adı taşımayan sertifikada oradaki metni alan
+# adı sayar ve yukarıdaki kısıta uymadığı için geçerli IP sertifikasını da reddeder.
 if ! openssl x509 -in server.crt -noout -checkend 31536000 >/dev/null 2>&1; then
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 825 \
-        -CA ca.crt -CAkey ca.key \
+        -CA ca.crt -CAkey ca.key -subj / \
         -keyout server.key -out server.crt.new -config /dev/stdin <<CONFIG
 [req]
-prompt = no
 distinguished_name = name
 x509_extensions = extensions
 [name]
-CN = PassBox
 [extensions]
 basicConstraints = critical, CA:FALSE
 keyUsage = critical, digitalSignature
 extendedKeyUsage = serverAuth
 subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid
-subjectAltName = $name
+subjectAltName = critical, $name
 CONFIG
     mv server.crt.new server.crt
     echo "Sunucu sertifikası üretildi."
