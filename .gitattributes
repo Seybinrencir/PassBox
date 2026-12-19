@@ -1,0 +1,4 @@
+# Kabuk betikleri ve ayarlar Linux container'larında çalışır; Windows'ta da LF kalır.
+* text=auto eol=lf
+*.png binary
+*.ico binary
