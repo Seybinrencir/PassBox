@@ -1,0 +1,51 @@
+# Bütün yığını gerçek alan adı olmadan sınamak için; scripts/smoke_test.py kullanır.
+# Let's Encrypt'in yerini Pebble, SMTP sunucusunun yerini Mailpit alır.
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:${PASSBOX_TEST_HTTP_PORT:-80}:80"
+      - "127.0.0.1:${PASSBOX_TEST_HTTPS_PORT:-443}:443"
+    environment:
+      ACME_DIRECTORY_URL: https://pebble:14000/dir
+      ACME_CA_BUNDLE: /run/pebble-ca.pem
+    volumes:
+      - type: bind
+        source: ${PASSBOX_SECRETS_DIR}/pebble-ca.pem
+        target: /run/pebble-ca.pem
+        read_only: true
+    networks:
+      public:
+        aliases: ["${PASSBOX_DOMAIN}"]
+    depends_on:
+      pebble: { condition: service_started }
+
+  worker:
+    environment:
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: 1025
+      EMAIL_SECURITY: none
+
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3
+    command: [-config, /pebble.json]
+    environment:
+      PEBBLE_VA_NOSLEEP: 1
+      PEBBLE_WFE_NONCEREJECT: 0
+    configs: [{ source: pebble, target: /pebble.json }]
+    networks: [public]
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    networks: [public]
+
+configs:
+  pebble:
+    content: |
+      {"pebble": {
+        "listenAddress": "0.0.0.0:14000",
+        "managementListenAddress": "0.0.0.0:15000",
+        "certificate": "/test/certs/localhost/cert.pem",
+        "privateKey": "/test/certs/localhost/key.pem",
+        "httpPort": 80,
+        "tlsPort": 443
+      }}

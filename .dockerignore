@@ -1,0 +1,6 @@
+# Yalnızca nginx imajı bu klasörden derlenir; backend'in kendi .dockerignore dosyası var.
+*
+!frontend
+!nginx
+frontend/node_modules
+frontend/dist

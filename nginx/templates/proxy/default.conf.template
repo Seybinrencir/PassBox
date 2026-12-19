@@ -1,0 +1,23 @@
+# Başka bir proxy'nin arkasında kurulum: TLS dışarıda biter, bu port yalnızca
+# sunucunun kendisine açıktır (docker-compose.proxy.yml).
+
+# Gerçek istemci adresi, dıştaki proxy'nin X-Forwarded-For'a eklediği son adrestir.
+# Ondan öncekileri istemci kendisi yazmış olabilir, bu yüzden real_ip_recursive açılmaz.
+set_real_ip_from 10.0.0.0/8;
+set_real_ip_from 172.16.0.0/12;
+set_real_ip_from 192.168.0.0/16;
+real_ip_header X-Forwarded-For;
+
+server {
+    listen 8080 default_server;
+    location / {
+        return 444;
+    }
+}
+
+server {
+    listen 8080;
+    server_name ${PASSBOX_DOMAIN};
+
+    include /etc/nginx/snippets/app.conf;
+}

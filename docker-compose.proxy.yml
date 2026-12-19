@@ -1,0 +1,7 @@
+# 80 ve 443'ü aynı sunucudaki başka bir proxy kullanıyorsa docker-compose.yml ile birlikte
+# kullanılır. .env içindeki COMPOSE_FILE satırı ikisini birleştirir.
+services:
+  nginx:
+    ports: !override ["127.0.0.1:${PASSBOX_PROXY_PORT:-8080}:8080"]
+    environment:
+      NGINX_ENVSUBST_TEMPLATE_DIR: /etc/nginx/templates/proxy

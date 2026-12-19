@@ -1,0 +1,47 @@
+# Doğrudan kurulum: sertifikayı Nginx'in kendi ACME modülü alır ve yeniler.
+
+acme_issuer passbox {
+    uri ${ACME_DIRECTORY_URL};
+    ssl_trusted_certificate ${ACME_CA_BUNDLE};
+    state_path /var/lib/nginx-acme;
+    accept_terms_of_service;
+}
+
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305;
+ssl_prefer_server_ciphers off;
+ssl_session_cache shared:tls:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
+
+# Başka bir alan adıyla ya da doğrudan IP ile gelen istekler yanıtsız kapatılır.
+server {
+    listen 80 default_server;
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;
+    location / {
+        return 444;
+    }
+}
+
+# ACME doğrulaması 80 üzerinden gelir, onu modül yanıtlar. Geri kalan her şey HTTPS'e gider.
+server {
+    listen 80;
+    server_name ${PASSBOX_DOMAIN};
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${PASSBOX_DOMAIN};
+
+    acme_certificate passbox;
+    ssl_certificate $acme_certificate;
+    ssl_certificate_key $acme_certificate_key;
+    ssl_certificate_cache max=2;
+
+    include /etc/nginx/snippets/app.conf;
+}
