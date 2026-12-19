@@ -1,0 +1,39 @@
+# PASSBOX_TLS=letsencrypt: sertifikayı Nginx'in kendi ACME modülü alır ve yeniler.
+
+acme_issuer letsencrypt {
+    uri ${ACME_DIRECTORY_URL};
+    ssl_trusted_certificate ${ACME_CA_BUNDLE};
+    state_path /var/lib/passbox/acme;
+    accept_terms_of_service;
+    ${PASSBOX_ACME_PROFILE}
+}
+
+include /etc/nginx/snippets/tls.conf;
+
+# Let's Encrypt doğrulaması da 80'den gelir, onu modül yanıtlar.
+server {
+    listen 80 default_server;
+    location / {
+        return 301 https://${PASSBOX_AUTHORITY}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl default_server;
+    http2 on;
+    server_name ${PASSBOX_HOST};
+
+    acme_certificate letsencrypt;
+    ssl_certificate $acme_certificate;
+    ssl_certificate_key $acme_certificate_key;
+    ssl_certificate_cache max=2;
+
+    error_page 497 =301 https://${PASSBOX_AUTHORITY}$request_uri;
+
+    if ($host != "${PASSBOX_HOST}") {
+        return 421;
+    }
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    include /etc/nginx/snippets/app.conf;
+}

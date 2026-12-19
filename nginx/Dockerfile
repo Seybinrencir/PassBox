@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+FROM node:26-slim AS frontend
+WORKDIR /src
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit
+COPY frontend/ ./
+RUN npm run build
+
+FROM nginx:1.30-alpine
+# openssl, "own" kipinde PassBox'un kendi sertifikasını üretir.
+RUN apk add --no-cache openssl && rm /etc/nginx/conf.d/default.conf
+# Volume, klasörleri ve sahiplerini ilk açılışta buradan alır. ACME modülü root olarak çalışmaz,
+# own klasöründeki anahtarları ise yalnızca root okur.
+RUN install -d /var/lib/passbox \
+    && install -d -o nginx -g nginx -m 0700 /var/lib/passbox/acme \
+    && install -d -m 0700 /var/lib/passbox/own
+COPY nginx/nginx.conf /etc/nginx/nginx.conf
+COPY nginx/snippets/ /etc/nginx/snippets/
+COPY nginx/templates/ /etc/nginx/templates/
+COPY --chmod=755 nginx/entrypoint.d/ /docker-entrypoint.d/
+COPY --chmod=755 nginx/healthcheck.sh /usr/local/bin/passbox-healthcheck
+COPY --from=frontend /src/dist/ /usr/share/nginx/html/
