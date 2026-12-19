@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* light-dark(), sistemin açık ya da koyu temasına göre değeri kendisi seçer. */
+@theme {
+  --color-page: light-dark(#f7f8f8, #101514);
+  --color-surface: light-dark(#ffffff, #18201e);
+  --color-ink: light-dark(#16201e, #e8eeec);
+  --color-muted: light-dark(#55635f, #9aaba6);
+  --color-line: light-dark(#d9e0de, #2b3734);
+  --color-accent: light-dark(#0f766e, #2dd4bf);
+  --color-accent-strong: light-dark(#115e59, #5eead4);
+  --color-on-accent: light-dark(#ffffff, #06201c);
+  --color-ok: light-dark(#15803d, #4ade80);
+  --color-danger: light-dark(#b42318, #fda29b);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

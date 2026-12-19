@@ -1,0 +1,6 @@
+# nginx imajının derleme bağlamı depo köküdür; yalnızca gerekenler girer.
+*
+!frontend
+!nginx
+frontend/node_modules
+frontend/dist

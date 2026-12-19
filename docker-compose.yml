@@ -1,0 +1,152 @@
+# PassBox kurulumu: altı servis, üç ağ. Ayarlar .env dosyasından, gizli değerler secrets/
+# klasöründen gelir; ikisini de scripts/setup.sh hazırlar.
+name: passbox
+
+x-service: &service
+  restart: unless-stopped
+  # Docker günlükleri kendiliğinden sınırlamaz, küçük bir sunucuda disk dolar.
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-backend: &backend
+  <<: *service
+  image: passbox-backend
+  build: ./backend
+  environment: &backend-environment
+    PASSBOX_HOST: ${PASSBOX_HOST:?.env dosyası yok, önce scripts/setup.sh çalıştır}
+    PASSBOX_HTTPS_PORT: ${PASSBOX_HTTPS_PORT:-443}
+    PASSBOX_ALIVE_FILE: /dev/shm/alive
+    POSTGRES_HOST: db
+    REDIS_URL: redis://redis:6379
+  secrets: [django_secret_key, postgres_password]
+
+# worker ve beat çalıştıkça dosyanın tarihini yeniler (backend/config/celery.py).
+x-alive-check: &alive-check
+  test: [CMD-SHELL, 'test -n "$$(find /dev/shm/alive -mmin -3)"']
+  interval: 30s
+  timeout: 5s
+  start_period: 60s
+  start_interval: 1s
+
+services:
+  nginx:
+    <<: *service
+    image: passbox-nginx
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    ports:
+      - "${PASSBOX_HTTP_PORT:-80}:80"
+      - "${PASSBOX_HTTPS_PORT:-443}:443"
+    environment:
+      PASSBOX_HOST: ${PASSBOX_HOST}
+      PASSBOX_HTTPS_PORT: ${PASSBOX_HTTPS_PORT:-443}
+      PASSBOX_TLS: ${PASSBOX_TLS:-own}
+      ACME_DIRECTORY_URL: ${ACME_DIRECTORY_URL:-https://acme-v02.api.letsencrypt.org/directory}
+      ACME_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
+      NGINX_ENVSUBST_FILTER: ^(PASSBOX|ACME)_
+    # Sertifikalar ve ACME hesabı. Silinirse her açılış yeni sertifika ister ve Let's Encrypt
+    # sınırına takılabilir; "own" kipinde de CA'nın cihazlara yeniden eklenmesi gerekir.
+    volumes: [certificates:/var/lib/passbox]
+    networks: [public, app]
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, passbox-healthcheck]
+      interval: 30s
+      timeout: 5s
+      # Let's Encrypt sertifikası ilk açılışta birkaç saniye sonra gelir.
+      start_period: 90s
+      start_interval: 1s
+
+  web:
+    <<: *backend
+    networks: [app, data]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, python, healthcheck.py]
+      interval: 30s
+      timeout: 10s
+      # İlk açılışta migration'lar koşar.
+      start_period: 90s
+      start_interval: 1s
+
+  # İnternete çıkabilen tek arka plan servisi. SMTP parolasını da yalnızca o görür.
+  worker:
+    <<: *backend
+    command: [celery, -A, config, worker, --loglevel=INFO, --concurrency=2]
+    environment:
+      <<: *backend-environment
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_SECURITY: ${EMAIL_SECURITY:-starttls}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    secrets: [django_secret_key, postgres_password, email_password]
+    networks: [public, data]
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck: *alive-check
+
+  beat:
+    <<: *backend
+    command: [celery, -A, config, beat, --loglevel=INFO, --schedule=/tmp/beat-schedule, --pidfile=]
+    networks: [data]
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck: *alive-check
+
+  db:
+    <<: *service
+    image: postgres:17
+    environment:
+      POSTGRES_USER: passbox
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      # Yerleşik sıralama, imaj güncellenince değişen işletim sistemi sıralamasından etkilenmez.
+      POSTGRES_INITDB_ARGS: --locale-provider=builtin --locale=C.UTF-8 --data-checksums
+    secrets: [postgres_password]
+    volumes: [postgres:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      # 127.0.0.1: ilk kurulumda geçici olarak açılan sunucu yalnızca soketi dinler.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, passbox]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  redis:
+    <<: *service
+    image: redis:7.4
+    # Diske yazmaz: kuyruk ve cache yeniden kurulabilir, kasa verisi burada durmaz.
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 128mb, --maxmemory-policy, noeviction]
+    tmpfs: [/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+networks:
+  public:
+  app:
+    internal: true
+  data:
+    internal: true
+
+volumes:
+  postgres:
+  certificates:
+
+secrets:
+  django_secret_key:
+    file: ${PASSBOX_SECRETS_DIR:-./secrets}/django_secret_key
+  postgres_password:
+    file: ${PASSBOX_SECRETS_DIR:-./secrets}/postgres_password
+  email_password:
+    file: ${PASSBOX_SECRETS_DIR:-./secrets}/email_password
