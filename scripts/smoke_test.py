@@ -380,10 +380,12 @@ def log_hides_queries_and_forged_addresses(stack: Stack) -> None:
 
 
 def own_certificate_fits_every_device(stack: Stack) -> None:
-    """kendi sertifikası adresi taşır ve Apple'ın süre sınırını aşmaz"""
+    """kendi sertifikası Windows ve Apple'ın kurallarına uyar"""
     certificate = stack.request().certificate
     assert certificate
     assert certificate["subjectAltName"] == (("IP Address", IP),), certificate
+    # Windows, IP sertifikasının konu alanındaki metni alan adı sayıp CA'nın kısıtına takar.
+    assert certificate["subject"] == (), certificate
     assert lifetime(certificate) <= 825 * DAY, certificate
 
 
