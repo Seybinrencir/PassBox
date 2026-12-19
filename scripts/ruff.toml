@@ -1,0 +1,6 @@
+extend = "../backend/pyproject.toml"
+# Betikler, Ubuntu 24.04'ün kendi Python'uyla da çalışır.
+target-version = "py312"
+
+[lint]
+extend-ignore = ["S101", "S603", "S607", "T20"]

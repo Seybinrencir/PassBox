@@ -1,0 +1,59 @@
+# scripts/smoke_test.py için: Let's Encrypt'in yerini Pebble, SMTP sunucusunun yerini Mailpit alır.
+services:
+  nginx:
+    environment:
+      ACME_DIRECTORY_URL: https://pebble:14000/dir
+      ACME_CA_BUNDLE: /run/pebble-ca.pem
+    volumes:
+      - type: bind
+        source: ${SMOKE_DIR}/pebble-ca.pem
+        target: /run/pebble-ca.pem
+        read_only: true
+    networks:
+      # Pebble, gerçek Let's Encrypt gibi bu adrese 80 portundan bağlanır.
+      public:
+        ipv4_address: 10.213.77.10
+        aliases: [passbox.test]
+
+  worker:
+    environment:
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: 1025
+      EMAIL_SECURITY: none
+      EMAIL_FROM: PassBox <passbox@example.com>
+
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3
+    command: [-config, /pebble.json]
+    environment:
+      PEBBLE_VA_NOSLEEP: 1
+      PEBBLE_WFE_NONCEREJECT: 0
+    configs: [{ source: pebble, target: /pebble.json }]
+    ports: ["127.0.0.1::14000", "127.0.0.1::15000"]
+    networks: [public]
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports: ["127.0.0.1::8025"]
+    networks: [public]
+
+networks:
+  public:
+    ipam:
+      config: [{ subnet: 10.213.77.0/24 }]
+
+configs:
+  pebble:
+    content: |
+      {"pebble": {
+        "listenAddress": "0.0.0.0:14000",
+        "managementListenAddress": "0.0.0.0:15000",
+        "certificate": "/test/certs/localhost/cert.pem",
+        "privateKey": "/test/certs/localhost/key.pem",
+        "httpPort": 80,
+        "tlsPort": 443,
+        "profiles": {
+          "classic": {"description": "90 gün", "validityPeriod": 7776000},
+          "shortlived": {"description": "160 saat", "validityPeriod": 576000}
+        }
+      }}
