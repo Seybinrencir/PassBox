@@ -125,7 +125,7 @@ Bütün yığını yerelde sınamak için `python scripts/smoke_test.py` yeterli
 
 Windows'ta Smart App Control açıksa yeni kurulan bir paketin DLL dosyasını ilk çalıştırmada engelleyebilir. Komutu yeniden çalıştırmak genelde yeter.
 
-Kurallar ve aşamalar [AGENTS.md](AGENTS.md), tasarım [docs/architecture.md](docs/architecture.md) ve [docs/security.md](docs/security.md) dosyalarında.
+Kurallar [AGENTS.md](AGENTS.md), aşamalar [docs/phases.md](docs/phases.md), tasarım [docs/architecture.md](docs/architecture.md) ve [docs/security.md](docs/security.md) dosyalarında.
 
 ## Lisans
 
