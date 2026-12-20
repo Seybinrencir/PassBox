@@ -19,6 +19,8 @@ x-backend: &backend
     PASSBOX_ALIVE_FILE: /dev/shm/alive
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379
+    # Only worker sends email, but web asks for a code at registration if this is set.
+    EMAIL_HOST: ${EMAIL_HOST:-}
   secrets: [django_secret_key, postgres_password]
 
 # worker and beat update the file's timestamp while they run (backend/config/celery.py).
@@ -81,7 +83,6 @@ services:
     command: [celery, -A, config, worker, --loglevel=INFO, --concurrency=2]
     environment:
       <<: *backend-environment
-      EMAIL_HOST: ${EMAIL_HOST:-}
       EMAIL_PORT: ${EMAIL_PORT:-587}
       EMAIL_SECURITY: ${EMAIL_SECURITY:-starttls}
       EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}

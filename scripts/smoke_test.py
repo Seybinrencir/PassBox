@@ -11,6 +11,7 @@ name, free ports and a temporary folder; it does not touch an existing PassBox i
 from __future__ import annotations
 
 import argparse
+import base64
 import http.client
 import json
 import os
@@ -35,6 +36,7 @@ IP = "10.213.77.10"
 DOMAIN = "passbox.test"
 PEBBLE_IMAGE = "ghcr.io/letsencrypt/pebble:2.10.3"
 HEALTH = "/api/v1/health/"
+AUTH = "/api/v1/auth/"
 SERVICES = {"nginx", "web", "worker", "beat", "db", "redis"}
 SECURITY_HEADERS = {
     "content-security-policy",
@@ -113,6 +115,7 @@ class Stack:
             "PASSBOX_PROXY_PORT": str(self.proxy_port),
             "PASSBOX_HOST": IP,
             "PASSBOX_TLS": "own",
+            "EMAIL_HOST": "mailpit",
         }
         self.cafile = workdir / "ca.pem"
         self.certificate_before: dict | None = None
@@ -187,6 +190,22 @@ class Stack:
             return Response(raw.status, names, raw.read(), certificate)
         finally:
             connection.close()
+
+    def post(self, path: str, data: dict, headers: dict | None = None, **target) -> Response:
+        """Sends the CSRF token and the Origin header, as the interface does."""
+        cookie = (self.request(f"{AUTH}csrf/", **target).header("set-cookie") or "").split(";")[0]
+        own = {
+            "Content-Type": "application/json",
+            "Cookie": cookie,
+            "X-CSRFToken": cookie.partition("=")[2],
+            "Origin": self.url,
+        }
+        body = json.dumps(data).encode()
+        return self.request(path, method="POST", headers=own | (headers or {}), body=body, **target)
+
+    def failed_login(self, email: str, headers: dict | None = None, **target) -> int:
+        body = {"email": email, "auth_key": base64.b64encode(bytes(32)).decode()}
+        return self.post(f"{AUTH}login/", body, headers, **target).status
 
     def nginx_log(self, text: str) -> str:
         def find() -> str | None:
@@ -337,7 +356,8 @@ def interface_is_served(stack: Stack) -> None:
 
 def security_headers_are_present_once(stack: Stack) -> None:
     """every response has each security header once"""
-    for path in ("/", "/favicon.svg", "/assets/missing.js", HEALTH, "/api/v1/missing/"):
+    api = (HEALTH, f"{AUTH}csrf/", "/api/v1/missing/")
+    for path in ("/", "/favicon.svg", "/assets/missing.js", *api):
         names = [name for name, _value in stack.request(path).headers]
         wrong = {name: names.count(name) for name in SECURITY_HEADERS if names.count(name) != 1}
         assert not wrong, f"{path}: {wrong}"
@@ -379,6 +399,44 @@ def log_hides_queries_and_forged_addresses(stack: Stack) -> None:
     line = stack.nginx_log("/log-test")
     assert "203.0.113.9" not in line, line
     assert "secret" not in line, line
+
+
+def first_admin_gets_a_link(stack: Stack) -> None:
+    """create_admin_invite prints a working link with the full address"""
+    command = ("python", "manage.py", "create_admin_invite", "admin@example.com")
+    output = stack.execute("web", *command).stdout
+    [token] = re.findall(rf"^{re.escape(stack.url)}/register#(\w+)$", output, re.MULTILINE)
+    response = stack.post(f"{AUTH}invite/", {"invite": token})
+    assert (response.status, json.loads(response.body)) == (200, {"email": "admin@example.com"})
+    assert token not in stack.compose("logs").stdout, "the token is in the logs"
+
+
+def login_needs_a_csrf_token(stack: Stack) -> None:
+    """a login request without a CSRF token is refused"""
+    headers = {"Content-Type": "application/json", "Origin": stack.url}
+    response = stack.request(f"{AUTH}login/", method="POST", headers=headers, body=b"{}")
+    assert (response.status, json.loads(response.body)) == (403, {"code": "csrf_failed"})
+    cookie = stack.request(f"{AUTH}csrf/").header("set-cookie") or ""
+    name, *attributes = cookie.split("; ")
+    assert name.startswith("__Host-csrftoken="), cookie
+    assert {"Path=/", "SameSite=Strict", "Secure"} <= set(attributes), cookie
+
+
+def forged_addresses_do_not_escape_the_lockout(stack: Stack) -> None:
+    """a client cannot escape the lockout with a forged address"""
+    forged = [dict.fromkeys(("X-Real-IP", "X-Forwarded-For"), f"203.0.113.{n}") for n in range(6)]
+    answers = [stack.failed_login("forged@example.com", headers) for headers in forged]
+    assert answers == [400] * 4 + [429] * 2, answers
+
+
+def login_requests_are_limited(stack: Stack) -> None:
+    """too many login requests from one address are refused"""
+    answers = [stack.request(f"{AUTH}csrf/").status for _ in range(60)]
+    assert answers[:30] == [204] * 30, answers
+    assert 429 in answers, answers
+    # Another spelling of the address does not help, and the rest of PassBox keeps working.
+    assert stack.request("/api/v1/%61uth/csrf/").status == 429
+    assert stack.request(HEALTH).status == 200
 
 
 def own_certificate_fits_every_device(stack: Stack) -> None:
@@ -467,6 +525,16 @@ def proxy_mode_trusts_only_the_last_address(stack: Stack) -> None:
     assert line.startswith("203.0.113.7 "), line
 
 
+def proxy_mode_locks_out_only_one_address(stack: Stack) -> None:
+    """in proxy mode failed logins lock out only the address they come from"""
+    answers = []
+    for address in ["203.0.113.7"] * 6 + ["203.0.113.8"]:
+        headers = {"X-Forwarded-For": f"198.51.100.1, {address}"}
+        target = {"port": stack.proxy_port, "tls": False}
+        answers.append(stack.failed_login("proxy@example.com", headers, **target))
+    assert answers == [400] * 4 + [429] * 2 + [400], answers
+
+
 def lifetime(certificate: dict) -> float:
     start, end = (ssl.cert_time_to_seconds(certificate[key]) for key in ("notBefore", "notAfter"))
     return end - start
@@ -493,11 +561,19 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             other_hosts_are_refused,
             oversized_requests_are_refused,
             log_hides_queries_and_forged_addresses,
+            first_admin_gets_a_link,
+            login_needs_a_csrf_token,
+            forged_addresses_do_not_escape_the_lockout,
             own_certificate_fits_every_device,
             own_ca_cannot_vouch_for_other_sites,
         ],
     ),
-    ("nginx container recreated", recreate_nginx, [certificate_is_kept]),
+    (
+        "nginx container recreated",
+        recreate_nginx,
+        # The limit stays reached for a while, so no other check here may need these endpoints.
+        [certificate_is_kept, login_requests_are_limited],
+    ),
     (
         "IP address, Let's Encrypt",
         switch_to_letsencrypt,
@@ -527,6 +603,7 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             proxy_mode_listens_only_on_localhost,
             proxy_mode_answers,
             proxy_mode_trusts_only_the_last_address,
+            proxy_mode_locks_out_only_one_address,
         ],
     ),
 ]

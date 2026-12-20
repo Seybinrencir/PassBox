@@ -62,7 +62,7 @@ location / {
 Email is optional, PassBox works without it too. If you want to use it, fill in the `EMAIL_` lines in `.env` and write the SMTP password to the file `secrets/email_password`. Then:
 
 ```bash
-docker compose up -d --force-recreate worker
+docker compose up -d --force-recreate web worker
 docker compose exec web python manage.py send_test_email you@example.com
 ```
 
