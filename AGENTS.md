@@ -4,7 +4,7 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 3 (Account and session) is in progress.** The project owner approved starting it on 2026-12-20.
+**Phase 3 (Account and session) is in progress.** The project owner approved starting it on 2026-12-20. Everything in it is written and its exit tests pass locally with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit. They have not run in GitHub Actions yet.
 
 Phase 2 (Encryption engine) was completed on 2026-12-20. The project owner approved the data format ([docs/crypto.md](docs/crypto.md)) the same day. The exit tests pass locally and in GitHub Actions. Unlocking takes 0.54 seconds on a laptop and less than 1 second on the project owner's phone, so the default Argon2id settings stay as they are.
 
@@ -337,30 +337,30 @@ Exit tests:
 
 Result: a user registers with an invite, logs in and unlocks their empty vault.
 
-- [ ] The `create_admin_invite` command creates a single-use registration link for the first admin; `createsuperuser` and `changepassword` are disabled
-- [ ] Invites and registration; registration creates the `Vault`, two `VaultKey` rows and the `RecoveryKit` together. If email is set up, the address is verified with a code
-- [ ] The admin creates an invite link for someone else in the app; the rest of the invite management comes in Phase 6
-- [ ] The `prelogin`, `login` and `register` responses are the same whether the email is registered or not
-- [ ] The invite link and the links in emails carry the full address of PassBox: domain name or IP, and the port if it is not 443
-- [ ] The session cookie has the `__Host-` prefix and is Secure, HttpOnly and SameSite=Strict; a session is valid for 7 days
-- [ ] The CSRF token is checked on every endpoint by default, also without a session; DRF alone skips requests without a session, such as login
-- [ ] django-axes: a 15-minute lockout after 5 failures per email and IP; rate limits for the login endpoints in Nginx too
-- [ ] The real client IP comes from Nginx; in `proxy` mode only the last address, added by the outer proxy, is trusted
-- [ ] 19 MiB of Argon2 memory on the server; the Django default uses 100 MiB for every login
-- [ ] Master Password: at least 12 characters and the highest zxcvbn score (4), with a Turkish dictionary as well. With 3, `Ankara2024!!` would be accepted. The server does not see the password, so only the browser can check this
-- [ ] Registration, login and lock screens; the vault locks after 15 minutes without activity
-- [ ] Expired sessions and pending registrations are deleted every day
+- [x] The `create_admin_invite` command creates a single-use registration link for the first admin; `createsuperuser` and `changepassword` are disabled
+- [x] Invites and registration; registration creates the `Vault`, two `VaultKey` rows and the `RecoveryKit` together. If email is set up, the address is verified with a code
+- [x] The admin creates an invite link for someone else in the app; the rest of the invite management comes in Phase 6
+- [x] The `prelogin`, `login` and `register` responses are the same whether the email is registered or not
+- [x] The invite link and the links in emails carry the full address of PassBox: domain name or IP, and the port if it is not 443
+- [x] The session cookie has the `__Host-` prefix and is Secure, HttpOnly and SameSite=Strict; a session is valid for 7 days
+- [x] The CSRF token is checked on every endpoint by default, also without a session; DRF alone skips requests without a session, such as login
+- [x] django-axes: a 15-minute lockout after 5 failures per email and IP; rate limits for the login endpoints in Nginx too
+- [x] The real client IP comes from Nginx; in `proxy` mode only the last address, added by the outer proxy, is trusted
+- [x] 19 MiB of Argon2 memory on the server; the Django default uses 100 MiB for every login
+- [x] Master Password: at least 12 characters and the highest zxcvbn score (4), with a Turkish dictionary as well. With 3, `Ankara2024!!` would be accepted. The server does not see the password, so only the browser can check this
+- [x] Registration, login and lock screens; the vault locks after 15 minutes without activity
+- [x] Expired sessions and pending registrations are deleted every day
 
 Files: `backend/apps/accounts/`, `backend/apps/security/`, `backend/apps/vault/`, `backend/config/api.py`, `backend/tests/test_isolation.py`, `nginx/snippets/app.conf`, `frontend/src/api/`, `frontend/src/features/auth/`, `frontend/e2e/auth.spec.ts`
 
 Exit tests:
 
-- [ ] Playwright records all network requests; none of them contains the Master Password, the KEK or the unencrypted VEK.
-- [ ] A login request without a CSRF token returns 403.
-- [ ] After five failed attempts, the correct password is also rejected for 15 minutes.
-- [ ] A used or expired invite link does not work.
-- [ ] A registration attempt with a registered email cannot be told apart from one with a new email.
-- [ ] Registration by invite and login work on an installation where email is not set up.
+- [x] Playwright records all network requests; none of them contains the Master Password, the KEK or the unencrypted VEK.
+- [x] A login request without a CSRF token returns 403.
+- [x] After five failed attempts, the correct password is also rejected for 15 minutes.
+- [x] A used or expired invite link does not work.
+- [x] A registration attempt with a registered email cannot be told apart from one with a new email.
+- [x] Registration by invite and login work on an installation where email is not set up.
 
 ### Phase 4: Vault
 
