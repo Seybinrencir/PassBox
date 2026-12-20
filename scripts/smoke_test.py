@@ -269,9 +269,34 @@ def move_behind_a_proxy(stack: Stack) -> None:
 def move_to_localhost(stack: Stack) -> None:
     """The only address of the test that a browser on this computer can reach."""
     stack.files.remove("docker-compose.proxy.yml")
+    stack.files.append(lift_login_limit(stack))
     stack.env |= {"PASSBOX_HOST": "localhost", "PASSBOX_TLS": "own"}
     stack.up()
     stack.trust_own_ca()
+
+
+def lift_login_limit(stack: Stack) -> str:
+    """Returns a Compose file that gives nginx app.conf without the limit on login requests.
+
+    The browser tests send more requests to the login endpoints from one address in a minute than
+    a person does in a day. In GitHub Actions they reached the limit, and different tests failed in
+    each run. The first stage "nginx container recreated" checks the limit itself.
+    """
+    limit = "limit_req zone=auth burst=30 nodelay;"
+    snippet = (ROOT / "nginx" / "snippets" / "app.conf").read_text(encoding="utf-8")
+    assert snippet.count(limit) == 1, f"nginx/snippets/app.conf no longer contains {limit}"
+    without_limit = stack.workdir / "app.conf"
+    without_limit.write_text(snippet.replace(limit, ""), encoding="utf-8")
+    volume = {
+        "type": "bind",
+        "source": without_limit.as_posix(),
+        "target": "/etc/nginx/snippets/app.conf",
+        "read_only": True,
+    }
+    compose = stack.workdir / "docker-compose.browser.yml"
+    # JSON is also YAML.
+    compose.write_text(json.dumps({"services": {"nginx": {"volumes": [volume]}}}), encoding="utf-8")
+    return compose.as_posix()
 
 
 def turn_email_off(stack: Stack) -> None:
