@@ -1,4 +1,4 @@
-"""web container'ının healthcheck'i; imajda curl yok."""
+"""Health check of the web container; the image has no curl."""
 
 import os
 import urllib.request

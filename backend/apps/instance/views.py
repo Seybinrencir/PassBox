@@ -15,12 +15,12 @@ logger = logging.getLogger(__name__)
 @authentication_classes([])
 @permission_classes([AllowAny])
 def health(_request) -> Response:
-    """Docker healthcheck'i ve dış izleme için. Herkese açıktır, neyin bozuk olduğunu söylemez."""
+    """For Docker's health check and external monitoring. Public, so it does not say what broke."""
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
         cache.get("health")
     except DatabaseError, RedisError:
-        logger.exception("Sağlık denetimi başarısız")
+        logger.exception("Health check failed")
         return Response({"status": "error"}, status=503)
     return Response({"status": "ok"})

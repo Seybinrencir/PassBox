@@ -1,4 +1,4 @@
-# PASSBOX_TLS=letsencrypt: sertifikayı Nginx'in kendi ACME modülü alır ve yeniler.
+# PASSBOX_TLS=letsencrypt: Nginx's own ACME module obtains and renews the certificate.
 
 acme_issuer letsencrypt {
     uri ${ACME_DIRECTORY_URL};
@@ -10,7 +10,7 @@ acme_issuer letsencrypt {
 
 include /etc/nginx/snippets/tls.conf;
 
-# Let's Encrypt doğrulaması da 80'den gelir, onu modül yanıtlar.
+# The Let's Encrypt validation also comes in on port 80, the module answers it.
 server {
     listen 80 default_server;
     location / {

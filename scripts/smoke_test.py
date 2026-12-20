@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""PassBox'u gerçek container'larla kurar ve altyapının bitiş testlerini koşar.
+"""Installs PassBox with real containers and runs the exit tests of the infrastructure.
 
-Let's Encrypt'in yerinde Pebble, SMTP sunucusunun yerinde Mailpit çalışır. Kendi proje adını, boş
-portları ve geçici bir klasörü kullanır; var olan bir PassBox kurulumuna dokunmaz.
+Pebble replaces Let's Encrypt and Mailpit replaces the SMTP server. The test uses its own project
+name, free ports and a temporary folder; it does not touch an existing PassBox installation.
 
-    python scripts/smoke_test.py          testleri koşar, sonunda kurduğu her şeyi siler
-    python scripts/smoke_test.py --keep   incelemek için açık bırakır
+    python scripts/smoke_test.py          runs the tests, then removes everything it installed
+    python scripts/smoke_test.py --keep   leaves it running for a closer look
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "passbox-smoke"
-# docker-compose.test.yml, nginx'e bu adresi ve adı verir.
+# docker-compose.test.yml gives nginx this address and this name.
 IP = "10.213.77.10"
 DOMAIN = "passbox.test"
 PEBBLE_IMAGE = "ghcr.io/letsencrypt/pebble:2.10.3"
@@ -59,7 +59,7 @@ def run(*command: str, env: dict | None = None, check: bool = True) -> subproces
 
 
 def wait_for(condition: Callable[[], object], what: str, timeout: float = 30):
-    """Koşul sağlanınca hemen döner; bağlantı hatasını henüz hazır olmamak sayar."""
+    """Returns as soon as the condition is met; a connection error counts as not being ready yet."""
     deadline = time.monotonic() + timeout
     while True:
         try:
@@ -69,7 +69,7 @@ def wait_for(condition: Callable[[], object], what: str, timeout: float = 30):
         except (OSError, http.client.HTTPException) as caught:
             error = caught
         if time.monotonic() > deadline:
-            raise AssertionError(f"{timeout:.0f} saniyede olmadı: {what} ({error})")
+            raise AssertionError(f"not done in {timeout:.0f} seconds: {what} ({error})")
         time.sleep(0.2)
 
 
@@ -80,7 +80,7 @@ def free_port() -> int:
 
 
 def posix_shell() -> str:
-    """Windows'ta sh, Git ile birlikte gelir ama çoğu zaman PATH'te değildir."""
+    """On Windows, sh comes with Git but is usually not on the PATH."""
     if found := shutil.which("sh"):
         return found
     return str(Path(shutil.which("git") or "").parents[1] / "bin" / "sh.exe")
@@ -103,12 +103,12 @@ class Stack:
         self.files = ["docker-compose.yml", "docker-compose.test.yml"]
         self.https_port = free_port()
         self.proxy_port = free_port()
-        # Geliştiricinin kendi ayarları teste karışmasın.
+        # The developer's own settings must not get into the test.
         prefixes = ("PASSBOX_", "ACME_", "EMAIL_", "COMPOSE_")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(prefixes)} | {
             "SMOKE_DIR": workdir.as_posix(),
             "PASSBOX_SECRETS_DIR": (workdir / "secrets").as_posix(),
-            # setup.sh'nin yazdığı portu yalnızca bu bilgisayara açar.
+            # Opens the port that setup.sh wrote, but only for this computer.
             "PASSBOX_HTTPS_PORT": f"127.0.0.1:{self.https_port}",
             "PASSBOX_PROXY_PORT": str(self.proxy_port),
             "PASSBOX_HOST": IP,
@@ -126,13 +126,13 @@ class Stack:
         return f"https://{self.host}:{self.https_port}"
 
     def prepare(self) -> None:
-        """README'deki ilk adımı, kopyalanmış bir klasörde gerçek betikle uygular."""
+        """Follows the first step of the README with the real script, in a copied folder."""
         (self.workdir / "scripts").mkdir()
         shutil.copy(ROOT / "scripts" / "setup.sh", self.workdir / "scripts")
         shutil.copy(ROOT / ".env.example", self.workdir)
         setup = (self.workdir / "scripts" / "setup.sh").as_posix()
         run(posix_shell(), setup, IP, str(self.https_port))
-        # Pebble'ın kendi adresini imzalayan, herkesin bildiği test CA'sı.
+        # The publicly known test CA that signs Pebble's own address.
         container = run("docker", "create", PEBBLE_IMAGE).stdout.strip()
         try:
             target = self.workdir / "pebble-ca.pem"
@@ -171,8 +171,8 @@ class Stack:
         port: int | None = None,
         tls: bool = True,
     ) -> Response:
-        """Adres bu bilgisayardan ulaşılır değildir; bağlantı 127.0.0.1'e kurulur, sertifika asıl
-        adrese göre denetlenir."""
+        """The address cannot be reached from this computer: the connection goes to 127.0.0.1, and
+        the certificate is checked against the real address."""
         connection = http.client.HTTPConnection("127.0.0.1", port or self.https_port, timeout=15)
         try:
             connection.connect()
@@ -193,10 +193,10 @@ class Stack:
             lines = self.compose("logs", "--no-log-prefix", "nginx").stdout.splitlines()
             return next((line for line in lines if text in line), None)
 
-        return wait_for(find, f"nginx günlüğünde {text}", 10)
+        return wait_for(find, f"{text} in the nginx log", 10)
 
 
-# Kurulum biçimleri
+# Ways of installing
 
 
 def install_with_own_certificate(stack: Stack) -> None:
@@ -220,8 +220,8 @@ def switch_to_letsencrypt(stack: Stack) -> None:
         with urllib.request.urlopen(url, timeout=5, context=insecure) as response:
             return response.read().decode()
 
-    # nginx-acme başarısız ilk denemeden sonra uzun süre bekler, önce Pebble hazır olmalı.
-    wait_for(lambda: pebble(14000, "/dir"), "Pebble'ın açılması")
+    # nginx-acme waits a long time after a failed first attempt, so Pebble must be ready first.
+    wait_for(lambda: pebble(14000, "/dir"), "Pebble starting")
     stack.cafile.write_text(pebble(15000, "/roots/0"), encoding="ascii")
     stack.env["PASSBOX_TLS"] = "letsencrypt"
     stack.up("--no-deps", "nginx")
@@ -237,17 +237,17 @@ def move_behind_a_proxy(stack: Stack) -> None:
     stack.up("--no-deps", "nginx")
 
 
-# Denetimler; adları docstring'lerinin ilk satırıdır
+# Checks; their name is the first line of the docstring
 
 
 def all_services_are_healthy(stack: Stack) -> None:
-    """altı servis de healthy"""
+    """all six services are healthy"""
     health = {name: item["Health"] for name, item in stack.containers().items()}
     assert {name: health.get(name) for name in SERVICES} == dict.fromkeys(SERVICES, "healthy")
 
 
 def only_nginx_publishes_ports(stack: Stack) -> None:
-    """dışarıya yalnızca nginx'in 80 ve 443'ü açılır"""
+    """only ports 80 and 443 of nginx are open to the outside"""
     published = {
         (service, port["TargetPort"])
         for service, item in stack.containers().items()
@@ -255,7 +255,7 @@ def only_nginx_publishes_ports(stack: Stack) -> None:
         if port["PublishedPort"] and service in SERVICES
     }
     assert published == {("nginx", 80), ("nginx", 443)}, published
-    # Test dosyası ve boş portlar olmadan, kurulumun kendisi.
+    # The installation itself, without the test file and the free ports.
     command = ("docker", "compose", "--env-file", str(ROOT / ".env.example"))
     config = run(*command, "-f", "docker-compose.yml", "config", "--format", "json")
     ports = {
@@ -267,21 +267,21 @@ def only_nginx_publishes_ports(stack: Stack) -> None:
 
 
 def only_worker_and_nginx_reach_the_internet(stack: Stack) -> None:
-    """web, beat, db ve redis internete çıkamaz"""
+    """web, beat, db and redis cannot reach the internet"""
     python = ("python", "-c", "import socket; socket.create_connection(('1.1.1.1', 443), 5)")
     bash = ("timeout", "5", "bash", "-c", "exec 3<>/dev/tcp/1.1.1.1/443")
     lookup = ("python", "-c", "import socket; socket.getaddrinfo('example.com', 443)")
-    # Önce olumlu örnekler: bilgisayar çevrimdışıysa aşağıdaki retler bir şey kanıtlamaz.
+    # Positive examples first: if the computer is offline, the failures below prove nothing.
     for command in (python, lookup):
         result = stack.execute("worker", *command)
-        assert result.returncode == 0, f"worker internete çıkamıyor: {result.stderr}"
+        assert result.returncode == 0, f"worker cannot reach the internet: {result.stderr}"
     attempts = [("web", python), ("web", lookup), ("beat", python), ("beat", lookup)]
     for service, command in [*attempts, ("db", bash), ("redis", bash)]:
         assert stack.execute(service, *command).returncode != 0, f"{service}: {command[-1]}"
 
 
 def worker_sends_the_test_email(stack: Stack) -> None:
-    """worker test e-postasını yollar"""
+    """worker sends the test email"""
     result = stack.execute("web", "python", "manage.py", "send_test_email", "admin@example.com")
     assert result.returncode == 0, result.stderr
     url = f"http://127.0.0.1:{stack.published('mailpit', 8025)}/api/v1/messages"
@@ -292,7 +292,7 @@ def worker_sends_the_test_email(stack: Stack) -> None:
 
 
 def only_worker_sees_the_smtp_password(stack: Stack) -> None:
-    """SMTP parolasını yalnızca worker görür"""
+    """only worker sees the SMTP password"""
     path = "/run/secrets/email_password"
     assert stack.execute("worker", "test", "-e", path).returncode == 0
     for service in ("web", "beat", "nginx"):
@@ -300,97 +300,99 @@ def only_worker_sees_the_smtp_password(stack: Stack) -> None:
 
 
 def backend_does_not_run_as_root(stack: Stack) -> None:
-    """backend root olarak çalışmaz"""
+    """the backend does not run as root"""
     for service in ("web", "worker", "beat"):
         assert stack.execute(service, "id", "-u").stdout.strip() == "10001", service
 
 
 def health_answers_over_https(stack: Stack) -> None:
-    """/api/v1/health/ güvenilen bir sertifikayla 200 döner"""
+    """/api/v1/health/ returns 200 with a trusted certificate"""
     response = stack.request(HEALTH)
     assert (response.status, json.loads(response.body)) == (200, {"status": "ok"})
     assert response.header("cache-control") == "no-store"
 
 
 def http_leads_to_https(stack: Stack) -> None:
-    """http:// ile gelen HTTPS'e yönlenir, yanlışlıkla HTTPS portuna gelse de"""
+    """http:// is redirected to HTTPS, even if it comes to the HTTPS port by mistake"""
     for port in (stack.published("nginx", 80), stack.https_port):
-        response = stack.request("/giris?x=1", port=port, tls=False)
+        response = stack.request("/login?x=1", port=port, tls=False)
         answer = (response.status, response.header("location"))
-        assert answer == (301, f"{stack.url}/giris?x=1"), answer
+        assert answer == (301, f"{stack.url}/login?x=1"), answer
 
 
 def interface_is_served(stack: Stack) -> None:
-    """arayüz açılır"""
+    """the interface opens"""
     page = stack.request("/")
     assert (page.status, page.header("cache-control")) == (200, "no-cache")
     [script] = re.findall(r'src="(/assets/[^"]+\.js)"', page.body.decode())
     asset = stack.request(script)
     assert asset.status == 200
     assert "immutable" in (asset.header("cache-control") or "")
-    assert stack.request("/kasa/bir-sayfa").body == page.body, "sayfa adresi index.html'e gitmiyor"
-    assert stack.request("/assets/yok.js").status == 404
-    assert stack.request("/api/v1/yok/").status == 404
+    assert stack.request("/vault/some-page").body == page.body, (
+        "a page address does not lead to index.html"
+    )
+    assert stack.request("/assets/missing.js").status == 404
+    assert stack.request("/api/v1/missing/").status == 404
 
 
 def security_headers_are_present_once(stack: Stack) -> None:
-    """güvenlik başlıkları her yanıtta bir kez geçer"""
-    for path in ("/", "/favicon.svg", "/assets/yok.js", HEALTH, "/api/v1/yok/"):
+    """every response has each security header once"""
+    for path in ("/", "/favicon.svg", "/assets/missing.js", HEALTH, "/api/v1/missing/"):
         names = [name for name, _value in stack.request(path).headers]
         wrong = {name: names.count(name) for name in SECURITY_HEADERS if names.count(name) != 1}
         assert not wrong, f"{path}: {wrong}"
     policy = stack.request("/").header("content-security-policy") or ""
     assert "unsafe-inline" not in policy
     assert "'unsafe-eval'" not in policy
-    assert stack.request("/").header("server") == "nginx", "sürüm numarası görünüyor"
+    assert stack.request("/").header("server") == "nginx", "the version number is visible"
 
 
 def hsts_is_sent(stack: Stack) -> None:
-    """HSTS başlığı gönderilir"""
+    """the HSTS header is sent"""
     for path in ("/", HEALTH):
         assert stack.request(path).header("strict-transport-security") == "max-age=31536000", path
 
 
 def hsts_is_not_sent(stack: Stack) -> None:
-    """kendi sertifikasında HSTS gönderilmez"""
+    """HSTS is not sent with PassBox's own certificate"""
     assert stack.request("/").header("strict-transport-security") is None
 
 
 def other_hosts_are_refused(stack: Stack) -> None:
-    """başka bir adres için gelen istek reddedilir"""
+    """a request for another address is refused"""
     for path in ("/", HEALTH):
-        assert stack.request(path, host="baska.test").status == 421, path
+        assert stack.request(path, host="other.test").status == 421, path
 
 
 def oversized_requests_are_refused(stack: Stack) -> None:
-    """128 KB'ı aşan istek reddedilir"""
+    """a request over 128 KB is refused"""
     try:
         status = stack.request(HEALTH, method="POST", body=b"x" * (129 * 1024)).status
     except ConnectionError:
-        return  # Nginx yanıtı, gövdenin tamamını okumadan yollayıp bağlantıyı kapatabilir.
+        return  # Nginx may answer and close the connection before it has read the whole body.
     assert status == 413, status
 
 
 def log_hides_queries_and_forged_addresses(stack: Stack) -> None:
-    """istemci adresini uyduramaz, sorgu dizesi günlüğe yazılmaz"""
-    stack.request("/gunluk-denemesi?gizli=1", headers={"X-Forwarded-For": "203.0.113.9"})
-    line = stack.nginx_log("/gunluk-denemesi")
+    """a client cannot fake its address, and the query string is not logged"""
+    stack.request("/log-test?secret=1", headers={"X-Forwarded-For": "203.0.113.9"})
+    line = stack.nginx_log("/log-test")
     assert "203.0.113.9" not in line, line
-    assert "gizli" not in line, line
+    assert "secret" not in line, line
 
 
 def own_certificate_fits_every_device(stack: Stack) -> None:
-    """kendi sertifikası Windows ve Apple'ın kurallarına uyar"""
+    """PassBox's own certificate follows the rules of Windows and Apple"""
     certificate = stack.request().certificate
     assert certificate
     assert certificate["subjectAltName"] == (("IP Address", IP),), certificate
-    # Windows, IP sertifikasının konu alanındaki metni alan adı sayıp CA'nın kısıtına takar.
+    # Windows takes the subject of an IP certificate for a domain name and applies the CA's limits.
     assert certificate["subject"] == (), certificate
     assert lifetime(certificate) <= 825 * DAY, certificate
 
 
 def own_ca_cannot_vouch_for_other_sites(_stack: Stack) -> None:
-    """PassBox'un CA'sı başka bir adres için sertifika imzalayamaz"""
+    """the PassBox CA cannot sign a certificate for another address"""
     script = """
         set -e
         /docker-entrypoint.d/17-own-certificate.sh > /dev/null
@@ -401,7 +403,7 @@ def own_ca_cannot_vouch_for_other_sites(_stack: Stack) -> None:
                 -CA ca.crt -CAkey ca.key -subj /CN=PassBox -addext "subjectAltName=$name" \
                 -keyout other.key -out other.crt 2> /dev/null
             openssl verify -CAfile ca.crt other.crt 2>&1 | grep -q 'subtree violation' ||
-                { echo "$name kabul edildi"; exit 1; }
+                { echo "$name was accepted"; exit 1; }
         done
     """
     for host in (IP, DOMAIN):
@@ -411,32 +413,32 @@ def own_ca_cannot_vouch_for_other_sites(_stack: Stack) -> None:
 
 
 def certificate_is_kept(stack: Stack) -> None:
-    """container yenilenince sertifika aynı kalır"""
+    """the certificate stays the same when the container is recreated"""
     before, after = stack.certificate_before, stack.request().certificate
-    assert before, "önceki sertifika okunamadı"
-    assert after, "yeni sertifika okunamadı"
-    assert before["serialNumber"] == after["serialNumber"], "yeni sertifika istendi"
+    assert before, "the previous certificate could not be read"
+    assert after, "the new certificate could not be read"
+    assert before["serialNumber"] == after["serialNumber"], "a new certificate was requested"
 
 
 def letsencrypt_gives_a_short_lived_ip_certificate(stack: Stack) -> None:
-    """Let's Encrypt, IP adresine kısa ömürlü sertifika verir"""
+    """Let's Encrypt gives the IP address a short-lived certificate"""
     certificate = stack.request().certificate
     assert certificate
     assert certificate["subjectAltName"] == (("IP Address", IP),), certificate
     assert lifetime(certificate) < 7 * DAY, certificate
-    # Pebble, profil istemeyene de bir profil seçer. Gerçek Let's Encrypt ise IP'yi reddeder.
+    # Pebble picks a profile even if none is requested. The real Let's Encrypt refuses the IP then.
     assert "profile shortlived;" in stack.execute("nginx", "nginx", "-T").stdout
 
 
 def letsencrypt_gives_a_domain_certificate(stack: Stack) -> None:
-    """Let's Encrypt, alan adına sertifika verir"""
+    """Let's Encrypt gives the domain name a certificate"""
     certificate = stack.request().certificate
     assert certificate
     assert certificate["subjectAltName"] == (("DNS", DOMAIN),), certificate
 
 
 def proxy_mode_listens_only_on_localhost(stack: Stack) -> None:
-    """proxy kipinde yalnızca 127.0.0.1:8080 açılır"""
+    """only 127.0.0.1:8080 is open in proxy mode"""
     ports = {
         (port["URL"], port["TargetPort"])
         for port in stack.containers()["nginx"]["Publishers"]
@@ -446,22 +448,22 @@ def proxy_mode_listens_only_on_localhost(stack: Stack) -> None:
 
 
 def proxy_mode_answers(stack: Stack) -> None:
-    """proxy kipinde PassBox yanıt verir, başka adresi reddeder"""
+    """in proxy mode PassBox answers and refuses another address"""
     response = stack.request(HEALTH, port=stack.proxy_port, tls=False)
     assert (response.status, json.loads(response.body)) == (200, {"status": "ok"})
     assert response.header("strict-transport-security") == "max-age=31536000"
-    other = stack.request(host="baska.test", port=stack.proxy_port, tls=False)
+    other = stack.request(host="other.test", port=stack.proxy_port, tls=False)
     assert other.status == 421, other.status
-    # Nginx'in eklediği yönlendirme, dışarıdan ulaşılamayan http ve 8080'i adrese yazmamalı.
+    # A redirect that Nginx adds must not contain http and 8080, which are unreachable from outside.
     slash = stack.request("/api", port=stack.proxy_port, tls=False)
     assert slash.header("location") == "/api/", slash.headers
 
 
 def proxy_mode_trusts_only_the_last_address(stack: Stack) -> None:
-    """proxy kipinde istemci adresini yalnızca dıştaki proxy belirler"""
+    """in proxy mode only the outer proxy sets the client address"""
     forged = {"X-Forwarded-For": "198.51.100.1, 203.0.113.7"}
-    stack.request("/proxy-denemesi", headers=forged, port=stack.proxy_port, tls=False)
-    line = stack.nginx_log("/proxy-denemesi")
+    stack.request("/proxy-test", headers=forged, port=stack.proxy_port, tls=False)
+    line = stack.nginx_log("/proxy-test")
     assert line.startswith("203.0.113.7 "), line
 
 
@@ -471,10 +473,10 @@ def lifetime(certificate: dict) -> float:
 
 
 Step = Callable[[Stack], None]
-# Her kurulum biçimine sırayla geçilir. Denetimler bir şeyi değiştirmediği için aynı anda koşar.
+# The installations are entered one by one. Checks change nothing, so they run at the same time.
 STAGES: list[tuple[str, Step, list[Step]]] = [
     (
-        "IP adresi, PassBox'un kendi sertifikası",
+        "IP address, PassBox's own certificate",
         install_with_own_certificate,
         [
             all_services_are_healthy,
@@ -495,9 +497,9 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             own_ca_cannot_vouch_for_other_sites,
         ],
     ),
-    ("nginx container'ı yenilendi", recreate_nginx, [certificate_is_kept]),
+    ("nginx container recreated", recreate_nginx, [certificate_is_kept]),
     (
-        "IP adresi, Let's Encrypt",
+        "IP address, Let's Encrypt",
         switch_to_letsencrypt,
         [
             letsencrypt_gives_a_short_lived_ip_certificate,
@@ -506,9 +508,9 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             hsts_is_sent,
         ],
     ),
-    ("nginx container'ı yenilendi", recreate_nginx, [certificate_is_kept]),
+    ("nginx container recreated", recreate_nginx, [certificate_is_kept]),
     (
-        "alan adı, Let's Encrypt",
+        "domain name, Let's Encrypt",
         switch_to_domain,
         [
             all_services_are_healthy,
@@ -519,7 +521,7 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
         ],
     ),
     (
-        "başka bir proxy'nin arkasında",
+        "behind another proxy",
         move_behind_a_proxy,
         [
             proxy_mode_listens_only_on_localhost,
@@ -536,7 +538,7 @@ def run_stages(stack: Stack) -> tuple[int, list[str]]:
     for title, enter, checks in STAGES:
         started = time.monotonic()
         enter(stack)
-        print(f"\n{title} ({time.monotonic() - started:.0f} sn)")
+        print(f"\n{title} ({time.monotonic() - started:.0f} s)")
         with ThreadPoolExecutor(max_workers=6) as pool:
             results = [(check, pool.submit(check, stack)) for check in checks]
         for check, result in results:
@@ -545,16 +547,16 @@ def run_stages(stack: Stack) -> tuple[int, list[str]]:
                 result.result()
             except expected as error:
                 failed.append(f"{title}: {name}")
-                print(f"  KALDI  {name}\n         {type(error).__name__}: {error}")
+                print(f"  FAILED  {name}\n          {type(error).__name__}: {error}")
             else:
                 passed += 1
-                print(f"  GEÇTİ  {name}")
+                print(f"  PASSED  {name}")
     return passed, failed
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="PassBox yığın testi")
-    parser.add_argument("--keep", action="store_true", help="yığını sonunda silme")
+    parser = argparse.ArgumentParser(description="PassBox stack test")
+    parser.add_argument("--keep", action="store_true", help="do not remove the stack at the end")
     keep = parser.parse_args().keep
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
@@ -565,19 +567,19 @@ def main() -> int:
         stack.prepare()
         passed, failed = run_stages(stack)
     except (AssertionError, OSError, RuntimeError) as error:
-        failed.append("kurulum")
-        print(f"\nKurulum tamamlanamadı: {error}")
+        failed.append("installation")
+        print(f"\nThe installation could not be completed: {error}")
     finally:
         if failed:
             print(stack.compose("ps", "--all", check=False).stdout)
             print(stack.compose("logs", "--tail", "40", check=False).stdout)
         if keep:
-            print(f"\nAçık bırakıldı: {stack.url}, proje {PROJECT}, dosyalar {workdir}")
+            print(f"\nLeft running: {stack.url}, project {PROJECT}, files {workdir}")
         else:
             stack.compose("down", "--volumes", "--remove-orphans", check=False)
             shutil.rmtree(workdir, ignore_errors=True)
 
-    print(f"\nKalan: {'; '.join(failed)}" if failed else f"\n{passed} denetimin hepsi geçti.")
+    print(f"\nFailed: {'; '.join(failed)}" if failed else f"\nAll {passed} checks passed.")
     return 1 if failed else 0
 
 

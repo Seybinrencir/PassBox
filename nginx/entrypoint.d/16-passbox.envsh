@@ -1,22 +1,22 @@
 #!/bin/sh
-# Nginx imajı bunu, templates/ altındaki şablonları doldurmadan önce çalıştırır.
+# The Nginx image runs this before it fills in the templates under templates/.
 
 case "$PASSBOX_TLS" in
     own | letsencrypt | proxy) ;;
     *)
-        echo "PASSBOX_TLS own ya da letsencrypt olmalı, şu anki değeri: '$PASSBOX_TLS'" >&2
+        echo "PASSBOX_TLS must be own or letsencrypt, its current value is '$PASSBOX_TLS'" >&2
         exit 1
         ;;
 esac
 export NGINX_ENVSUBST_TEMPLATE_DIR="/etc/nginx/templates/$PASSBOX_TLS"
 
-# Kullanıcının tarayıcısında görünen adres, 443 değilse portuyla. PASSBOX_HTTPS_PORT, yalnızca
-# bir adresi dinlemek için 127.0.0.1:8443 biçiminde de yazılabilir.
+# The address that the user's browser shows, with the port if it is not 443. PASSBOX_HTTPS_PORT can
+# also be written as 127.0.0.1:8443, to listen on only one address.
 PASSBOX_AUTHORITY=$PASSBOX_HOST
 [ "${PASSBOX_HTTPS_PORT##*:}" = 443 ] || PASSBOX_AUTHORITY="$PASSBOX_HOST:${PASSBOX_HTTPS_PORT##*:}"
 export PASSBOX_AUTHORITY
 
-# Let's Encrypt IP adreslerine yalnızca altı günlük "shortlived" sertifika verir.
+# Let's Encrypt gives IP addresses only six-day "shortlived" certificates.
 case "$PASSBOX_HOST" in
     *[!0-9.]*) PASSBOX_ACME_PROFILE= ;;
     *) PASSBOX_ACME_PROFILE="profile shortlived;" ;;

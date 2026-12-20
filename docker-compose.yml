@@ -1,10 +1,10 @@
-# PassBox kurulumu: altı servis, üç ağ. Ayarlar .env dosyasından, gizli değerler secrets/
-# klasöründen gelir; ikisini de scripts/setup.sh hazırlar.
+# The PassBox installation: six services, three networks. Settings come from the .env file and
+# secret values from the secrets/ folder; scripts/setup.sh prepares both.
 name: passbox
 
 x-service: &service
   restart: unless-stopped
-  # Docker günlükleri kendiliğinden sınırlamaz, küçük bir sunucuda disk dolar.
+  # Docker does not limit logs by itself, and they would fill the disk of a small server.
   logging:
     driver: json-file
     options: { max-size: 10m, max-file: "3" }
@@ -14,14 +14,14 @@ x-backend: &backend
   image: passbox-backend
   build: ./backend
   environment: &backend-environment
-    PASSBOX_HOST: ${PASSBOX_HOST:?.env dosyası yok, önce scripts/setup.sh çalıştır}
+    PASSBOX_HOST: ${PASSBOX_HOST:?the .env file is missing, run scripts/setup.sh first}
     PASSBOX_HTTPS_PORT: ${PASSBOX_HTTPS_PORT:-443}
     PASSBOX_ALIVE_FILE: /dev/shm/alive
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379
   secrets: [django_secret_key, postgres_password]
 
-# worker ve beat çalıştıkça dosyanın tarihini yeniler (backend/config/celery.py).
+# worker and beat update the file's timestamp while they run (backend/config/celery.py).
 x-alive-check: &alive-check
   test: [CMD-SHELL, 'test -n "$$(find /dev/shm/alive -mmin -3)"']
   interval: 30s
@@ -46,8 +46,8 @@ services:
       ACME_DIRECTORY_URL: ${ACME_DIRECTORY_URL:-https://acme-v02.api.letsencrypt.org/directory}
       ACME_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
       NGINX_ENVSUBST_FILTER: ^(PASSBOX|ACME)_
-    # Sertifikalar ve ACME hesabı. Silinirse her açılış yeni sertifika ister ve Let's Encrypt
-    # sınırına takılabilir; "own" kipinde de CA'nın cihazlara yeniden eklenmesi gerekir.
+    # Certificates and the ACME account. Without them every start asks for a new certificate and can
+    # hit a Let's Encrypt limit; in "own" mode the CA must also be added to the devices again.
     volumes: [certificates:/var/lib/passbox]
     networks: [public, app]
     depends_on:
@@ -56,7 +56,7 @@ services:
       test: [CMD, passbox-healthcheck]
       interval: 30s
       timeout: 5s
-      # Let's Encrypt sertifikası ilk açılışta birkaç saniye sonra gelir.
+      # On the first start, the Let's Encrypt certificate arrives after a few seconds.
       start_period: 90s
       start_interval: 1s
 
@@ -70,11 +70,12 @@ services:
       test: [CMD, python, healthcheck.py]
       interval: 30s
       timeout: 10s
-      # İlk açılışta migration'lar koşar.
+      # Migrations run on the first start.
       start_period: 90s
       start_interval: 1s
 
-  # İnternete çıkabilen tek arka plan servisi. SMTP parolasını da yalnızca o görür.
+  # The only background service that can reach the internet. It is also the only one that sees the
+  # SMTP password.
   worker:
     <<: *backend
     command: [celery, -A, config, worker, --loglevel=INFO, --concurrency=2]
@@ -105,13 +106,13 @@ services:
     environment:
       POSTGRES_USER: passbox
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-      # Yerleşik sıralama, imaj güncellenince değişen işletim sistemi sıralamasından etkilenmez.
+      # The built-in collation stays the same when an image update changes the operating system's.
       POSTGRES_INITDB_ARGS: --locale-provider=builtin --locale=C.UTF-8 --data-checksums
     secrets: [postgres_password]
     volumes: [postgres:/var/lib/postgresql/data]
     networks: [data]
     healthcheck:
-      # 127.0.0.1: ilk kurulumda geçici olarak açılan sunucu yalnızca soketi dinler.
+      # 127.0.0.1: the temporary server of the first setup listens only on the socket.
       test: [CMD, pg_isready, -h, 127.0.0.1, -U, passbox]
       interval: 30s
       timeout: 5s
@@ -121,7 +122,7 @@ services:
   redis:
     <<: *service
     image: redis:7.4
-    # Diske yazmaz: kuyruk ve cache yeniden kurulabilir, kasa verisi burada durmaz.
+    # Writes nothing to disk: the queue and the cache can be rebuilt, no vault data is kept here.
     command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 128mb, --maxmemory-policy, noeviction]
     tmpfs: [/data]
     networks: [data]

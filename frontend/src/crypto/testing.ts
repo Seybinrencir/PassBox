@@ -1,4 +1,4 @@
-/** Yalnızca testler kullanır. Beklenen değerler docs/crypto.md'den okunur, buraya kopyalanmaz. */
+/** Used only by tests. The expected values are read from docs/crypto.md, not copied here. */
 import { vi } from "vitest";
 import document from "../../../docs/crypto.md?raw";
 import { fromBase64, toBase64, type Bytes } from "./encoding";
@@ -31,7 +31,7 @@ interface Vectors {
 
 export const vectors = JSON.parse(/```json\n(.*?)\n```/s.exec(document)?.[1] ?? "") as Vectors;
 
-/** Kabul edilen en düşük ayar; değeri önemli olmayan testler uzun sürmesin. */
+/** The lowest accepted settings, to keep tests short when the values do not matter. */
 export const fastKdfParams: KdfParams = {
   algorithm: "argon2id",
   memory_kib: 19 * 1024,
@@ -53,7 +53,7 @@ export function flipBit(base64: string, index = 0): string {
   return toBase64(bytes);
 }
 
-/** Bir sonraki rastgele değeri belgedeki nonce yapar. */
+/** Makes the next random value the nonce from the document. */
 export function nextNonce(hex: string): void {
   vi.spyOn(crypto, "getRandomValues").mockImplementationOnce((array) => {
     (array as unknown as Bytes).set(fromHex(hex));

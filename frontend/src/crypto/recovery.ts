@@ -7,16 +7,16 @@ import {
   type DerivedKeys,
 } from "./primitives";
 
-// Rakamlarla karışan I, L ve O ile U yok (Crockford Base32).
+// Without U and without I, L and O, which look like digits (Crockford Base32).
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const secretLength = 32;
 const checkLength = 3;
 const textLength = ((secretLength + checkLength) * 8) / 5;
 
-/** Yeni bir Recovery Key. `text` kullanıcıya bir kez gösterilir, sunucuya gönderilmez. */
+/** A new Recovery Key. `text` is shown to the user once and is not sent to the server. */
 export async function createRecoveryKey(): Promise<DerivedKeys & { text: string }> {
   const secret = randomBytes(secretLength);
-  const bytes = [...secret]; // hkdfSource, secret'ı sıfırlar.
+  const bytes = [...secret]; // hkdfSource zeroes secret.
   const source = await hkdfSource(secret);
   bytes.push(...(await deriveCheck(source)));
   const characters = regroup(bytes, 8, 5).map((digit) => alphabet.charAt(digit));
@@ -24,7 +24,7 @@ export async function createRecoveryKey(): Promise<DerivedKeys & { text: string 
   return { text, ...(await deriveKeys("recovery", source)) };
 }
 
-/** Kullanıcının yazdığı Recovery Key'i okur. Yazım hatası sunucuya gitmeden burada yakalanır. */
+/** Reads the Recovery Key the user typed. A typo is caught here, before it goes to the server. */
 export async function readRecoveryKey(text: string): Promise<DerivedKeys> {
   const digits = Array.from(normalize(text), (character) => alphabet.indexOf(character));
   if (digits.includes(-1)) throw new CryptoError("recovery_key_character");
@@ -45,7 +45,7 @@ function deriveCheck(source: CryptoKey) {
 function normalize(text: string): string {
   return (
     text
-      // Telefon klavyeleri "-" yerine uzun tire koyabilir.
+      // Phone keyboards may put a long dash instead of "-".
       .replace(/[\s\p{Dash_Punctuation}]/gu, "")
       .replace(/[IiıİLl]/g, "1")
       .replace(/[Oo]/g, "0")
@@ -53,7 +53,7 @@ function normalize(text: string): string {
   );
 }
 
-/** Sayı dizisini, en anlamlı bit önce gelecek biçimde başka bir bit genişliğine böler. */
+/** Splits a list of digits into another bit width, with the most significant bit first. */
 function regroup(digits: number[], from: number, to: number): number[] {
   const result: number[] = [];
   let buffer = 0;

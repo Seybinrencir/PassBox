@@ -32,28 +32,28 @@ beforeAll(async () => {
   vault = await openVault(vault_id, copy, kek);
 });
 
-describe("kayıt açılmaz", () => {
+describe("an item does not open", () => {
   it.each<[string, Partial<EncryptedItem>, CryptoError]>([
-    ["başka bir kaydın yerine konursa", { id: newItemId() }, new CryptoError("decrypt")],
-    ["başka bir revision ile gelirse", { revision: 8 }, new CryptoError("decrypt")],
+    ["in place of another item", { id: newItemId() }, new CryptoError("decrypt")],
+    ["with another revision", { revision: 8 }, new CryptoError("decrypt")],
     [
-      "bir biti değişmişse",
+      "with one bit changed",
       { ciphertext: flipBit(encrypted.ciphertext) },
       new CryptoError("decrypt"),
     ],
     [
-      "doğrulama etiketi değişmişse",
+      "with a changed authentication tag",
       { ciphertext: flipBit(encrypted.ciphertext, 271) },
       new CryptoError("decrypt"),
     ],
-    ["nonce'u değişmişse", { nonce: flipBit(encrypted.nonce) }, new CryptoError("decrypt")],
-    ["sürümü tanınmıyorsa", { version: 2 }, new CryptoError("version")],
-    ["kimliği büyük harfliyse", { id: encrypted.id.toUpperCase() }, new CryptoError("format")],
-    ["revision sıfırsa", { revision: 0 }, new CryptoError("format")],
-    ["revision kesirliyse", { revision: 7.5 }, new CryptoError("format")],
-    ["boşsa", { ciphertext: "" }, new CryptoError("format")],
+    ["with a changed nonce", { nonce: flipBit(encrypted.nonce) }, new CryptoError("decrypt")],
+    ["with an unknown version", { version: 2 }, new CryptoError("version")],
+    ["with an uppercase ID", { id: encrypted.id.toUpperCase() }, new CryptoError("format")],
+    ["with revision zero", { revision: 0 }, new CryptoError("format")],
+    ["with a fractional revision", { revision: 7.5 }, new CryptoError("format")],
+    ["if it is empty", { ciphertext: "" }, new CryptoError("format")],
     [
-      "boyu 256'nın katı değilse",
+      "if its size is not a multiple of 256",
       { ciphertext: hexToBase64(expected.ciphertext.slice(2)) },
       new CryptoError("format"),
     ],
@@ -61,14 +61,14 @@ describe("kayıt açılmaz", () => {
     await expect(decryptItem(vault, { ...encrypted, ...change })).rejects.toThrow(error);
   });
 
-  it("aynı anahtarla, başka bir kasada", async () => {
+  it("in another vault with the same key", async () => {
     const other = { id: crypto.randomUUID(), key: vault.key };
     await expect(decryptItem(other, encrypted)).rejects.toThrow(new CryptoError("decrypt"));
   });
 });
 
-describe("doğru anahtarla şifrelenmiş olsa da", () => {
-  /** Modülün yazmayacağı bir içeriği, gerçek anahtar ve AAD ile şifreler. */
+describe("content encrypted with the right key", () => {
+  /** Encrypts content that the module would not write, with the real key and AAD. */
   async function sealRaw(content: Bytes): Promise<EncryptedItem> {
     const plaintext = new Uint8Array(256).fill(0x20);
     plaintext.set(content);
@@ -83,11 +83,11 @@ describe("doğru anahtarla şifrelenmiş olsa da", () => {
   }
 
   it.each<[string, Bytes]>([
-    ["JSON olmayan", utf8("gizli-Parola-1")],
-    ["UTF-8 olmayan", Uint8Array.of(0x22, 0xff, 0x22)],
-    ["şemaya uymayan", utf8(JSON.stringify({ ...login, type: "kart" }))],
-    ["tanınmayan alan taşıyan", utf8(JSON.stringify({ ...login, pin: "1234" }))],
-  ])("%s içerik reddedilir ve hataya sızmaz", async (_name, content) => {
+    ["is not JSON", utf8("secret-Password-1")],
+    ["is not UTF-8", Uint8Array.of(0x22, 0xff, 0x22)],
+    ["breaks the schema", utf8(JSON.stringify({ ...login, type: "card" }))],
+    ["has an unknown field", utf8(JSON.stringify({ ...login, pin: "1234" }))],
+  ])("is rejected and does not leak into the error if it %s", async (_name, content) => {
     const error: unknown = await decryptItem(vault, await sealRaw(content)).catch(
       (caught: unknown) => caught,
     );
@@ -95,25 +95,25 @@ describe("doğru anahtarla şifrelenmiş olsa da", () => {
     expect(error).not.toHaveProperty("cause");
   });
 
-  it("geçerli içerik açılır", async () => {
+  it("opens if it is valid", async () => {
     expect(await decryptItem(vault, await sealRaw(utf8(expected.json)))).toEqual(login);
   });
 });
 
-describe("kayıt şifrelenmez", () => {
-  it("şemaya uymuyorsa", async () => {
+describe("an item is not encrypted", () => {
+  it("if it breaks the schema", async () => {
     await expect(encryptItem(vault, newItemId(), 1, { ...login, name: " " })).rejects.toThrow(
       new CryptoError("format"),
     );
   });
 
-  it.each([0, -1, 1.5, 2 ** 53])("revision %s ise", async (revision) => {
+  it.each([0, -1, 1.5, 2 ** 53])("with revision %s", async (revision) => {
     await expect(encryptItem(vault, newItemId(), revision, login)).rejects.toThrow(
       new CryptoError("format"),
     );
   });
 
-  it("64 KB'ı bir bayt bile aşıyorsa", async () => {
+  it("if it is even one byte over 64 KB", async () => {
     const emptyLength = utf8(JSON.stringify({ ...login, notes: "" })).length;
     const largest = { ...login, notes: "x".repeat(64 * 1024 - emptyLength) };
     const item = await encryptItem(vault, newItemId(), 1, largest);
@@ -125,13 +125,13 @@ describe("kayıt şifrelenmez", () => {
   });
 });
 
-it("şifreli kayıt belgedeki baytlarla aynıdır", async () => {
+it("the encrypted item is the same as the bytes in the document", async () => {
   nextNonce(expected.nonce);
   expect(await encryptItem(vault, encrypted.id, encrypted.revision, login)).toEqual(encrypted);
   expect(await decryptItem(vault, encrypted)).toEqual(login);
 });
 
-it("aynı kayıt her seferinde başka bir nonce ile şifrelenir", async () => {
+it("the same item is encrypted with a new nonce every time", async () => {
   const items = await Promise.all(
     Array.from({ length: 50 }, () => encryptItem(vault, encrypted.id, 1, login)),
   );
@@ -139,7 +139,7 @@ it("aynı kayıt her seferinde başka bir nonce ile şifrelenir", async () => {
   expect(new Set(items.map(({ ciphertext }) => ciphertext)).size).toBe(50);
 });
 
-it("parolanın uzunluğu şifreli metnin boyundan anlaşılmaz", async () => {
+it("the size of the ciphertext does not reveal the length of the password", async () => {
   const lengths = await Promise.all(
     ["", "x".repeat(8), "x".repeat(40)].map(async (password) => {
       const item = await encryptItem(vault, newItemId(), 1, { ...login, password });
@@ -152,7 +152,7 @@ it("parolanın uzunluğu şifreli metnin boyundan anlaşılmaz", async () => {
 it.each<Item>([
   {
     type: "apiKey",
-    name: "Ödeme",
+    name: "Payments",
     folderId: "0b6c1f0e-9f64-4a53-9d0b-0f6f5c1f7a11",
     favorite: true,
     service: "Stripe",
@@ -160,11 +160,11 @@ it.each<Item>([
     secret: "sk_1",
     environment: "live",
     expiresOn: "2027-02-28",
-    notes: "satır 1\nsatır 2",
+    notes: "line 1\nline 2",
   },
   {
     type: "ssh",
-    name: "Sunucu",
+    name: "Server",
     folderId: null,
     favorite: false,
     host: "203.0.113.10",
@@ -177,7 +177,7 @@ it.each<Item>([
   },
   {
     type: "database",
-    name: "Üretim",
+    name: "Production",
     folderId: null,
     favorite: false,
     engine: "postgresql",
@@ -185,10 +185,10 @@ it.each<Item>([
     port: null,
     database: "passbox",
     username: "passbox",
-    password: '"tırnak" \\ ve boşluk ',
+    password: '"quotes" \\ and a space ',
     notes: "",
   },
-  { type: "folder", name: "İş" },
-])("$type kaydı olduğu gibi geri gelir", async (item) => {
+  { type: "folder", name: "Work" },
+])("an item of type $type comes back unchanged", async (item) => {
   expect(await decryptItem(vault, await encryptItem(vault, newItemId(), 1, item))).toEqual(item);
 });

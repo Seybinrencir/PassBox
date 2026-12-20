@@ -5,7 +5,7 @@ export const languages = { tr: "Türkçe", en: "English" } as const;
 export type Language = keyof typeof languages;
 export type MessageKey = keyof typeof tr;
 
-// Bir dilde eksik kalan metin derlemede hata verir.
+// A text that is missing in one language fails the type check.
 export const messages: Record<Language, Record<MessageKey, string>> = { tr, en };
 
 const storageKey = "passbox.language";
@@ -14,7 +14,7 @@ function isLanguage(value: string | null | undefined): value is Language {
   return value != null && Object.hasOwn(languages, value);
 }
 
-/** Önce kullanıcının seçtiği dil, yoksa tarayıcının dillerinden ilk desteklenen. */
+/** The language the user chose, otherwise the first supported one of the browser's languages. */
 export function initialLanguage(): Language {
   const saved = localStorage.getItem(storageKey);
   if (isLanguage(saved)) return saved;

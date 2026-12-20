@@ -1,4 +1,4 @@
-"""Geliştirme ve testler: docker-compose.dev.yml içindeki PostgreSQL, Redis ve Mailpit."""
+"""Development and tests: PostgreSQL, Redis and Mailpit from docker-compose.dev.yml."""
 
 from .base import *
 

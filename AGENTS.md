@@ -1,120 +1,120 @@
-# PassBox geliştirme planı ve çalışma kuralları
+# PassBox development plan and working rules
 
-Bu dosya projenin tek planıdır; depoda çalışan herkes ve her kod ajanı için geçerlidir. Bir karar değişirse önce bu dosya güncellenir, sonra kod yazılır.
+This file is the project's only plan. It applies to everyone who works in this repository, including every coding agent. If a decision changes, this file is updated first and the code is written after that.
 
-## Durum
+## Status
 
-**Aşama 2 (Şifreleme motoru) 2026-12-20'de başladı.** Proje sahibi veri biçimini ([docs/crypto.md](docs/crypto.md)) aynı gün onayladı. Modül yazıldı, bitiş testleri yerelde geçiyor. Kalanlar: Argon2id süresinin gerçek bir telefonda ölçümü ve GitHub Actions.
+**Phase 2 (Encryption engine) was completed on 2026-12-20.** The project owner approved the data format ([docs/crypto.md](docs/crypto.md)) the same day. The exit tests pass locally and in GitHub Actions. Unlocking takes 0.54 seconds on a laptop and less than 1 second on the project owner's phone, so the default Argon2id settings stay as they are.
 
-Aşama 1 (Altyapı) 2026-12-19'da kapandı. Bitiş testleri yerelde ve GitHub Actions'ta `scripts/smoke_test.py` ile, gerçek sunucuda elle denetlendi. Proje sahibi 2026-12-20'de sunucudaki servislerin hepsinin `healthy` olduğunu bildirdi.
+Phase 1 (Infrastructure) was completed on 2026-12-19. Its exit tests were run locally and in GitHub Actions with `scripts/smoke_test.py`, and checked by hand on the real server. On 2026-12-20 the project owner reported that all services on the server are `healthy`.
 
-Bir aşama, bitiş testlerinin hepsi geçince biter. Proje sahibi onaylamadan sonraki aşamaya geçilmez.
+A phase is complete when all of its exit tests pass. The next phase does not start until the project owner approves it.
 
-| Aşama | Sonuç | Durum |
+| Phase | Result | Status |
 | --- | --- | --- |
-| 1. Altyapı | Boş uygulama sunucuda HTTPS ile açılır | Bitti (2026-12-19) |
-| 2. Şifreleme motoru | Anahtar türetme, kayıt şifreleme ve kurtarma testlerden geçer | Sürüyor |
-| 3. Hesap ve oturum | Kullanıcı davetle kaydolur, giriş yapar, kasasını açar | Başlamadı |
-| 4. Kasa | Beş kayıt türü eklenir, düzenlenir, aranır | Başlamadı |
-| 5. Hesap güvenliği | 2FA, parola değiştirme, kurtarma ve oturum yönetimi çalışır | Başlamadı |
-| 6. Yönetim paneli | Yönetici kullanıcıları, davetleri ve sistem durumunu yönetir | Başlamadı |
-| 7. Yayın | Yedekleme, sertleştirme, belgeler ve güvenlik testleri tamamlanır | Başlamadı |
+| 1. Infrastructure | An empty app opens on the server over HTTPS | Done (2026-12-19) |
+| 2. Encryption engine | Key derivation, item encryption and recovery pass their tests | Done (2026-12-20) |
+| 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Not started |
+| 4. Vault | Items of five types can be added, edited and searched | Not started |
+| 5. Account security | 2FA, password change, recovery and session management work | Not started |
+| 6. Admin panel | The admin manages users, invites and the system status | Not started |
+| 7. Release | Backups, hardening, documents and security tests are complete | Not started |
 
-Şifreleme motoru hesap sisteminden önce gelir, çünkü kayıt ve giriş de Master Password'den türetilen anahtarları kullanır.
+The encryption engine comes before the account system, because registration and login also use the keys derived from the Master Password.
 
-## Özet
+## Summary
 
-PassBox, herkesin kendi sunucusuna Docker Compose ile kurduğu, çok kullanıcılı bir parola yöneticisidir. Kayıtlar tarayıcıda şifrelenir, sunucu yalnızca şifreli veriyi saklar.
+PassBox is a multi-user password manager that people install on their own server with Docker Compose. Items are encrypted in the browser, and the server stores only encrypted data.
 
-| Konu | Karar | Ne anlama geliyor |
+| Topic | Decision | What it means |
 | --- | --- | --- |
-| Dağıtım | Yalnızca self-hosted | Her kurulumun veritabanı, kullanıcıları ve yöneticisi ayrıdır |
-| Adres | Alan adı şart değil | PassBox sunucunun IP adresiyle de kurulur |
-| Parola | Tek Master Password, Bitwarden'daki gibi | Sunucuya parola yerine ondan türetilen bir giriş anahtarı gider. Unutulan parola e-postayla sıfırlanamaz, yalnızca Recovery Key kurtarır |
-| Oturum | Django oturumu ve HttpOnly cookie | JavaScript oturum bilgisini okuyamaz, sunucu istediği oturumu hemen kapatabilir |
-| Kayıt türleri | Giriş bilgisi, API anahtarı, SSH, veritabanı, güvenli not | Beşi de ilk sürümde herkese açıktır |
-| Lisans | AGPL-3.0 | PassBox'u değiştirip başkalarına sunan kişi de kodunu açar |
-| E-posta | İsteğe bağlı | Ayarlanmazsa davet linkini yönetici iletir, adres doğrulanmaz, kurtarma yalnızca Recovery Key ile yapılır ve uyarılar yalnızca uygulamada görünür. Herkese açık kayıt e-posta olmadan açılamaz |
-| Arayüz dili | Türkçe ve İngilizce | Metinler Aşama 1'den itibaren çeviri dosyalarındadır |
+| Distribution | Self-hosted only | Every installation has its own database, users and admin |
+| Address | No domain name needed | PassBox can also be installed with the server's IP address |
+| Password | A single Master Password, as in Bitwarden | The server receives a login key derived from the password instead of the password. A forgotten password cannot be reset by email, only the Recovery Key helps |
+| Session | Django session and HttpOnly cookie | JavaScript cannot read the session, and the server can end any session at once |
+| Item types | Login, API key, SSH, database, secure note | All five are open to everyone in the first release |
+| License | AGPL-3.0 | Anyone who changes PassBox and offers it to others must publish their code too |
+| Email | Optional | Without it, the admin passes on the invite link, addresses are not verified, recovery needs only the Recovery Key, and alerts appear only in the app. Public registration cannot be turned on without email |
+| Interface languages | Turkish and English | The texts have been in translation files since Phase 1 |
 
-## Değişmez güvenlik kuralları
+## Fixed security rules
 
-Bunlardan birini bozan değişiklik, bütün testleri geçse bile kabul edilmez.
+A change that breaks one of these is not accepted, even if it passes every test.
 
-1. Master Password, ana anahtar, KEK, Recovery Key ve VEK'in açık hali tarayıcıdan çıkmaz. Sunucuya yalnızca bunlardan türetilen giriş ve kurtarma doğrulama anahtarları gider.
-2. Web Crypto'yu ve hash-wasm'ı yalnızca `frontend/src/crypto` çağırır.
-3. Her şifreleme 12 baytlık yeni bir rastgele nonce kullanır.
-4. Şifreli veri ait olduğu yere bağlanır (AAD). Kayıtlar kasa kimliği, kayıt kimliği, `version` ve `revision` ile; VEK kopyaları kasa kimliği, tür ve `version` ile bağlanır. Sunucu bir kaydı başkasının yerine koyarsa tarayıcı açmayı reddeder.
-5. Master Password, Argon2id'den önce NFKC'ye çevrilir. Kırpılmaz, harf boyutu değiştirilmez.
-6. Tarayıcı, 19 MiB ve 2 turun altındaki KDF ayarını reddeder. Bu değer OWASP'ın alt sınırlarından biridir.
-7. Anahtarlar `localStorage`, `sessionStorage` veya IndexedDB'ye yazılmaz.
-8. Üçüncü taraf script, analitik, CDN veya dış font kullanılmaz. CSP gevşetilmez.
-9. Django'nun hazır admin paneli, `createsuperuser` ve `changepassword` kullanılmaz; üçü de parolayı düz haliyle sunucuya verir.
-10. Başkasına ait bir kimlik her metotta 404 döner. Her yeni endpoint izolasyon testine eklenir.
-11. Bir e-postanın kayıtlı olup olmadığı yanıttan, hata kodundan veya süreden anlaşılmaz.
-12. Loglara, hata mesajlarına ve Celery görev argümanlarına parola, kod, token, anahtar veya istek gövdesi yazılmaz. Davet token'ı adresin `#` kısmında taşınır, böylece sunucu günlüklerine düşmez.
-13. Gizli değerler yalnızca `secrets/` dosyalarından okunur. `.env` içine ve depoya yazılmaz.
-14. E-posta ve anahtar metinlerinde yerele bağlı harf dönüşümü (`toLocaleLowerCase`, `toLocaleUpperCase`) kullanılmaz; Türkçe i/İ/ı/I sonucu bozar.
+1. The Master Password, the master key, the KEK, the Recovery Key and the unencrypted VEK never leave the browser. The server receives only the login key and the recovery verification key, which are derived from them.
+2. Only `frontend/src/crypto` calls Web Crypto and hash-wasm.
+3. Every encryption uses a new random 12-byte nonce.
+4. Encrypted data is bound to its place (AAD). Items are bound to the vault ID, the item ID, `version` and `revision`; VEK copies are bound to the vault ID, the kind and `version`. If the server puts one item in place of another, the browser refuses to open it.
+5. The Master Password is normalized to NFKC before Argon2id. It is not trimmed, and its case is not changed.
+6. The browser rejects KDF settings below 19 MiB and 2 passes. This is one of the minimum settings that OWASP gives.
+7. Keys are never written to `localStorage`, `sessionStorage` or IndexedDB.
+8. Third-party scripts, analytics, CDNs and external fonts are not used. The CSP is not relaxed.
+9. Django's built-in admin, `createsuperuser` and `changepassword` are not used; all three give the server the plain password.
+10. An ID that belongs to someone else returns 404 for every method. Every new endpoint is added to the isolation test.
+11. Neither the response, the error code nor the timing reveals whether an email is registered.
+12. Passwords, codes, tokens, keys and request bodies are never written to logs, error messages or Celery task arguments. The invite token travels in the `#` part of the address, so it never reaches the server logs.
+13. Secret values are read only from the files in `secrets/`. They are not written to `.env` or to the repository.
+14. Locale-dependent case conversion (`toLocaleLowerCase`, `toLocaleUpperCase`) is not used on email or key text; the Turkish i/İ/ı/I breaks the result.
 
-## Mimari
+## Architecture
 
-Sunucuda altı container çalışır ve dışarıya yalnızca Nginx açılır. PostgreSQL ve Redis internete kapalı bir ağdadır. İnternete çıkabilen tek arka plan servisi worker'dır, çünkü e-postayı ve yedeği o yollar.
+Six containers run on the server, and only Nginx is open to the outside. PostgreSQL and Redis are on a network without internet access. The worker is the only background service that can reach the internet, because it sends the email and the backups.
 
 ```
-Tarayıcı (React arayüzü ve şifreleme modülü; parola ile VEK'in açık hali burada kalır)
-   │ HTTPS, kayıtlar şifreli gider
+Browser (React interface and encryption module; the password and the unencrypted VEK stay here)
+   │ HTTPS, items are sent encrypted
    ▼
  nginx ──/api/──► web ──► db (PostgreSQL)
                    │
                    └────► redis ◄── beat
                             │
                             ▼
-                          worker ──► SMTP sunucusu, harici yedek deposu
+                          worker ──► SMTP server, external backup storage
 ```
 
-| Servis | Görevi | Ağlar | İnternete çıkar mı |
+| Service | Job | Networks | Reaches the internet |
 | --- | --- | --- | --- |
-| `nginx` | Arayüz dosyaları, `/api/` yönlendirmesi, sertifika, güvenlik başlıkları, istek sınırı | `public`, `app` | Evet, Let's Encrypt için |
-| `web` | Django ve Gunicorn: oturum, yetki, API; açılışta migration | `app`, `data` | Hayır |
-| `worker` | Celery: e-posta, yedek, temizlik | `public`, `data` | Evet, SMTP ve yedek deposu için |
-| `beat` | Celery Beat: zamanlanmış görevler | `data` | Hayır |
-| `db` | PostgreSQL: hesaplar ve şifreli kayıtlar | `data` | Hayır |
-| `redis` | Görev kuyruğu ve cache; diske yazmaz | `data` | Hayır |
+| `nginx` | Interface files, `/api/` routing, certificate, security headers, rate limits | `public`, `app` | Yes, for Let's Encrypt |
+| `web` | Django and Gunicorn: sessions, permissions, API; migrations at startup | `app`, `data` | No |
+| `worker` | Celery: email, backups, cleanup | `public`, `data` | Yes, for SMTP and the backup storage |
+| `beat` | Celery Beat: scheduled tasks | `data` | No |
+| `db` | PostgreSQL: accounts and encrypted items | `data` | No |
+| `redis` | Task queue and cache; writes nothing to disk | `data` | No |
 
-`app` ve `data` ağları `internal` tanımlıdır.
+The `app` and `data` networks are defined as `internal`.
 
-### Adres ve HTTPS
+### Address and HTTPS
 
-PassBox yalnızca HTTPS ile kullanılabilir, çünkü tarayıcılar Web Crypto'yu güvenli olmayan bağlantıda kapatır. `.env` içindeki `PASSBOX_TLS` sertifikanın nereden geleceğini seçer:
+PassBox works only over HTTPS, because browsers disable Web Crypto on insecure connections. `PASSBOX_TLS` in `.env` selects where the certificate comes from:
 
-| Değer | Ne zaman | Koşul |
+| Value | When | Requirement |
 | --- | --- | --- |
-| `own` | IP adresi, ev ağı, 80 ve 443'ü dolu sunucu | Yok. PassBox kendi sertifika otoritesini (CA) üretir. CA cihaza eklenene kadar tarayıcı uyarı gösterir |
-| `letsencrypt` | Alan adı ya da herkese açık IP | 80 portundan gelen istekler PassBox'a ulaşmalı |
-| `proxy` | HTTPS'i başka bir proxy sağlıyor | `docker-compose.proxy.yml` ile seçilir, PassBox yalnızca `127.0.0.1:8080`'i dinler |
+| `own` | IP address, home network, a server where 80 and 443 are taken | None. PassBox creates its own certificate authority (CA). The browser shows a warning until the CA is added to the device |
+| `letsencrypt` | Domain name or public IP | Requests to port 80 must reach PassBox |
+| `proxy` | Another proxy provides HTTPS | Selected with `docker-compose.proxy.yml`; PassBox listens only on `127.0.0.1:8080` |
 
-- `own` kipindeki CA yalnızca PassBox'un adresi için geçerlidir (name constraints). Windows, Chromium ve Firefox, CA'nın anahtarı çalınsa bile onunla başka bir site için imzalanan sertifikayı reddeder; kısıtsız bir CA ile karşılaştırılarak denendi. Telefonlarda henüz denenmedi.
-- Let's Encrypt IP adreslerine yalnızca `shortlived` profiliyle, altı günlük sertifika verir. Nginx'in ACME modülü onu kendisi yeniler.
-- Sertifikalar ve ACME hesabı `certificates` volume'ünde durur. Silinirse Let's Encrypt sınırına takılınabilir, `own` kipinde de CA'nın cihazlara yeniden eklenmesi gerekir.
+- The CA of the `own` mode is valid only for the address of PassBox (name constraints). Windows, Chromium and Firefox reject a certificate that it signs for another site, even if the key of the CA is stolen; this was tested in comparison with a CA without constraints. It has not been tested on phones yet.
+- Let's Encrypt gives IP addresses only six-day certificates, through the `shortlived` profile. Nginx's ACME module renews them by itself.
+- The certificates and the ACME account are in the `certificates` volume. If it is deleted, a Let's Encrypt limit can be hit, and in `own` mode the CA must be added to the devices again.
 
-## Teknolojiler
+## Technologies
 
-| Katman | Seçim | Not |
+| Layer | Choice | Note |
 | --- | --- | --- |
-| Backend | Python 3.14, Django 5.2 LTS, DRF 3.18, Gunicorn 27 | Nisan 2028'e kadar güvenlik güncellemesi alır; 6.2 LTS çıkınca ona geçilir |
-| Veri | PostgreSQL 17, psycopg 3.3, Redis 7.4 | Kasa verisi yalnızca PostgreSQL'de durur |
-| Arka plan | Celery 5.7, Celery Beat | E-posta, günlük yedek, süresi dolan kayıtların temizliği |
-| Backend güvenliği | argon2-cffi 25.1, django-axes 9.1, pyotp 2.12, cryptography 51 | Hash, giriş kilidi, TOTP, 2FA anahtarını şifreleme |
-| Arayüz | React 19.3, TypeScript 6.0, Vite 8.4, Tailwind CSS 4.3, React Router 8.5 | TypeScript 7'ye geçilmez, typescript-eslint onu henüz desteklemiyor. Node 26 yalnızca derlemede kullanılır |
-| Tarayıcıda şifreleme | Web Crypto, hash-wasm 4.13 | AES-GCM ve HKDF tarayıcıdan, Argon2id hash-wasm'dan gelir |
-| Tarayıcıda doğrulama | Zod 4.6, zxcvbn-ts 4.3 | Kayıt şemaları ve parola gücü |
-| Proxy | Nginx 1.30 ve resmi ACME modülü | Ayrı certbot gerekmez |
-| Test | pytest, Vitest 5.1, Playwright 1.66 | Backend, şifreleme modülü, uçtan uca akışlar |
-| Paket ve derleme | uv, npm, Docker Compose, GitHub Actions | Kilit dosyaları repoda durur |
+| Backend | Python 3.14, Django 5.2 LTS, DRF 3.18, Gunicorn 27 | Gets security updates until April 2028; moves to 6.2 LTS once that is released |
+| Data | PostgreSQL 17, psycopg 3.3, Redis 7.4 | Vault data is kept only in PostgreSQL |
+| Background | Celery 5.7, Celery Beat | Email, daily backup, cleanup of expired records |
+| Backend security | argon2-cffi 25.1, django-axes 9.1, pyotp 2.12, cryptography 51 | Hashing, login lockout, TOTP, encryption of the 2FA secret |
+| Interface | React 19.3, TypeScript 6.0, Vite 8.4, Tailwind CSS 4.3, React Router 8.5 | No move to TypeScript 7, because typescript-eslint does not support it yet. Node 26 is used only for the build |
+| Encryption in the browser | Web Crypto, hash-wasm 4.13 | AES-GCM and HKDF come from the browser, Argon2id from hash-wasm |
+| Validation in the browser | Zod 4.6, zxcvbn-ts 4.3 | Item schemas and password strength |
+| Proxy | Nginx 1.30 and the official ACME module | No separate certbot needed |
+| Tests | pytest, Vitest 5.1, Playwright 1.66 | Backend, encryption module, end-to-end flows |
+| Packages and build | uv, npm, Docker Compose, GitHub Actions | The lock files are in the repository |
 
-Bir paket ilk kullanıldığı aşamada eklenir, önceden eklenmez. npm kurulum betikleri kapalıdır (`frontend/.npmrc`).
+A package is added in the phase that first uses it, not before. npm install scripts are off (`frontend/.npmrc`).
 
-### Klasör yapısı
+### Folder structure
 
 ```
 PassBox/
@@ -124,7 +124,7 @@ PassBox/
 │   ├── tests/
 │   └── pyproject.toml
 ├── frontend/
-│   ├── src/crypto/             Web Crypto yalnızca burada çağrılır
+│   ├── src/crypto/             the only place that calls Web Crypto
 │   ├── src/features/           auth, vault, security, admin
 │   ├── src/i18n/               tr.json, en.json
 │   ├── src/api/
@@ -138,321 +138,321 @@ PassBox/
 └── docker-compose.test.yml
 ```
 
-## Güvenlik modeli
+## Security model
 
-Aynı paroladan iki ayrı anahtar türetilir: biri giriş için sunucuya gider, diğeri kasayı açar ve tarayıcıda kalır.
+Two separate keys are derived from the same password: one goes to the server for login, the other opens the vault and stays in the browser.
 
-### Anahtarlar
+### Keys
 
-| Anahtar | Nasıl oluşur | Nerede durur |
+| Key | How it is created | Where it is kept |
 | --- | --- | --- |
-| Master Password | Kullanıcı seçer, en az 12 karakter | Yalnızca kullanıcıda |
-| Ana anahtar | Argon2id: 64 MiB, 3 tur, paralellik 4, 16 bayt rastgele salt | Kilit açılırken tarayıcı belleğinde, iş bitince silinir |
-| Giriş anahtarı | Ana anahtardan HKDF-SHA256, etiket `passbox/master/auth/v1` | Sunucuya gider, veritabanında yalnızca Argon2id hash'i kalır |
-| KEK | Ana anahtardan HKDF-SHA256, etiket `passbox/master/kek/v1` | Kilit açılırken tarayıcı belleğinde, iş bitince silinir |
-| VEK (kasa anahtarı) | 32 rastgele bayt | Açık hali kilit açıkken tarayıcı belleğinde, iki şifreli kopyası sunucuda |
-| Recovery Key | 32 rastgele bayt, kayıtta bir kez gösterilir | Yalnızca kullanıcıda |
-| Kurtarma doğrulama anahtarı | Recovery Key'den HKDF-SHA256, etiket `passbox/recovery/auth/v1` | Sunucuya gider, veritabanında yalnızca hash'i kalır |
-| Kurtarma KEK'i | Recovery Key'den HKDF-SHA256, etiket `passbox/recovery/kek/v1` | Kurtarma sırasında tarayıcı belleğinde |
+| Master Password | Chosen by the user, at least 12 characters | Only with the user |
+| Master key | Argon2id: 64 MiB, 3 passes, parallelism 4, random 16-byte salt | In browser memory while unlocking, wiped afterwards |
+| Login key | HKDF-SHA256 from the master key, label `passbox/master/auth/v1` | Goes to the server; the database keeps only its Argon2id hash |
+| KEK | HKDF-SHA256 from the master key, label `passbox/master/kek/v1` | In browser memory while unlocking, wiped afterwards |
+| VEK (vault key) | 32 random bytes | Unencrypted in browser memory while the vault is unlocked, two encrypted copies on the server |
+| Recovery Key | 32 random bytes, shown once at registration | Only with the user |
+| Recovery verification key | HKDF-SHA256 from the Recovery Key, label `passbox/recovery/auth/v1` | Goes to the server; the database keeps only its hash |
+| Recovery KEK | HKDF-SHA256 from the Recovery Key, label `passbox/recovery/kek/v1` | In browser memory during recovery |
 
-Argon2id ayarı, RFC 9106'nın belleği sınırlı ortamlar için önerdiği seçenektir. Web Crypto'da Argon2id yoktur; hash-wasm ile bir Web Worker'da çalışır.
+The Argon2id settings are the option that RFC 9106 recommends for environments with limited memory. Web Crypto has no Argon2id; it runs through hash-wasm in a Web Worker.
 
-### Kayıt
+### Registration
 
-1. Kullanıcı davet linkini açar, Master Password'ünü seçer.
-2. Tarayıcı kasa kimliğini, salt'ı, VEK'i ve Recovery Key'i üretir, öteki anahtarları türetir. VEK kopyaları kasa kimliğine bağlandığı için kimliği tarayıcı üretir.
-3. Recovery Key ekranda bir kez gösterilir. Kullanıcı kaydettiğini onaylamadan ilerleyemez.
-4. Sunucuya giriş anahtarı, kurtarma doğrulama anahtarı, salt, KDF ayarları ve VEK'in iki şifreli kopyası gider.
+1. The user opens the invite link and chooses a Master Password.
+2. The browser creates the vault ID, the salt, the VEK and the Recovery Key, and derives the other keys. The vault ID is created by the browser because the VEK copies are bound to it.
+3. The Recovery Key is shown on the screen once. The user cannot continue without confirming that they saved it.
+4. The login key, the recovery verification key, the salt, the KDF settings and the two encrypted copies of the VEK go to the server.
 
-Zaten kayıtlı bir e-postayla yapılan deneme aynı yanıtı alır. Durum yalnızca o adrese giden e-postada yazar. E-posta ayarlı değilse kayıt yalnızca davetle yapılır ve yönetici kayıtlı bir adrese davet oluşturamaz.
+An attempt with an email that is already registered gets the same response. Only the email sent to that address says so. If email is not set up, registration works only by invite, and the admin cannot create an invite for a registered address.
 
-### Giriş ve kilit açma
+### Login and unlocking
 
-1. Tarayıcı e-postayı yollar, salt'ı ve KDF ayarlarını alır. Kayıtlı olmayan e-postaya da hep aynı sahte salt döner.
-2. Tarayıcı giriş anahtarını türetip yollar. 2FA açıksa sunucu ardından kod ister.
-3. Sunucu oturumu açar ve şifreli VEK'i ancak bundan sonra verir.
-4. Tarayıcı VEK'i KEK ile açar, kayıtları bellekte çözer.
-5. Sayfa yenilenince ya da 15 dakika işlem olmayınca VEK silinir. Oturum sürse de Master Password yeniden istenir.
+1. The browser sends the email and receives the salt and the KDF settings. An unregistered email always gets the same fake salt.
+2. The browser derives the login key and sends it. If 2FA is on, the server then asks for a code.
+3. The server opens the session and gives out the encrypted VEK only after that.
+4. The browser opens the VEK with the KEK and decrypts the items in memory.
+5. The VEK is wiped when the page is reloaded or after 15 minutes without activity. The Master Password is then asked for again, even if the session continues.
 
-### Master Password değiştirme
+### Changing the Master Password
 
-1. Tarayıcı eski parolayla VEK'i açar ve yeni paroladan türetilen KEK ile yeniden şifreler.
-2. Sunucu eski giriş anahtarını doğrular, yeni değerleri tek veritabanı işleminde yazar.
-3. Diğer bütün oturumlar kapanır. Kayıtlar yeniden şifrelenmez, Recovery Key geçerli kalır.
+1. The browser opens the VEK with the old password and encrypts it again with the KEK derived from the new password.
+2. The server verifies the old login key and writes the new values in a single database transaction.
+3. All other sessions are closed. The items are not encrypted again, and the Recovery Key stays valid.
 
-### Kurtarma
+### Recovery
 
-1. Kullanıcı Recovery Key'ini girer. E-posta ayarlıysa adresine gelen kod, 2FA açıksa onun kodu da istenir.
-2. Sunucu doğrulama anahtarını onaylar ve VEK'in kurtarma kopyasını verir.
-3. Kullanıcı yeni Master Password seçer ve yeni bir Recovery Key alır. Eski ikisi geçersiz olur, bütün oturumlar kapanır.
+1. The user enters the Recovery Key. If email is set up, the code sent to their address is asked for as well, and if 2FA is on, its code too.
+2. The server confirms the verification key and gives out the recovery copy of the VEK.
+3. The user chooses a new Master Password and gets a new Recovery Key. The old ones become invalid, and all sessions are closed.
 
-2FA cihazını ve yedek kodlarını birlikte kaybeden kullanıcının 2FA'sını yönetici sıfırlayabilir. İşlem kullanıcının güvenlik geçmişine yazılır, e-posta ayarlıysa ona haber de gider. Yönetici bununla kasayı açamaz; giriş için yine Master Password gerekir.
+The admin can reset the 2FA of a user who has lost both the 2FA device and the backup codes. This is written to the user's security history, and the user is also notified if email is set up. The admin cannot open the vault this way; login still needs the Master Password.
 
-### Modelin sınırları
+### Limits of the model
 
-- Sunucuyu yöneten kişi arayüz kodunu değiştirip yeni girilen parolaları çalabilir. README bunu açıkça yazar, sürümler imzalanır.
-- HTTPS'i PassBox yerine bir proxy sonlandırıyorsa, o proxy'yi yöneten kişi de aynı konumdadır.
-- Sunucu e-postaları, kayıt sayısını, yaklaşık kayıt boyutlarını ve işlem saatlerini görür.
-- Sunucu bir kaydı silebilir ya da eski içeriği eski `revision` değeriyle birlikte geri getirebilir; tarayıcı bunu fark etmez.
-- Master Password ya da Recovery Key değişince VEK aynı kalır. Eskisini ve o günden kalma bir veritabanı kopyasını ele geçiren kişi, sonradan eklenenler dahil eline geçen her kaydı açar.
-- Tarayıcılar HSTS'i IP adreslerine uygulamaz. IP ile kurulan PassBox hep `https://` ile açılmalıdır.
-- Cookie'ler porta göre ayrılmaz. Aynı adresin başka bir portundaki HTTPS uygulaması PassBox'un oturum cookie'sini alabilir.
-- JavaScript belleği kesin olarak temizlenemez. Anahtar baytları sıfırlanır, ama parola metninin kopyaları bir süre bellekte kalabilir.
-- E-posta ayarlı değilse ve 2FA kapalıysa, Recovery Key'i ele geçiren kişi hesabı yalnızca onunla devralabilir ve kullanıcıya haber gitmez.
-- Master Password ve Recovery Key birlikte kaybolursa kasa bir daha açılamaz.
+- The person who runs the server can change the interface code and steal passwords that are typed from then on. The README says this plainly, and releases are signed.
+- If a proxy terminates HTTPS instead of PassBox, the person who runs that proxy is in the same position.
+- The server sees the emails, the number of items, their approximate sizes and the times of operations.
+- The server can delete an item, or bring back old content together with its old `revision`; the browser does not notice this.
+- When the Master Password or the Recovery Key changes, the VEK stays the same. Anyone who gets hold of the old one and a database copy from that time can open every item they obtain, including those added later.
+- Browsers do not apply HSTS to IP addresses. A PassBox installed with an IP must always be opened with `https://`.
+- Cookies are not separated by port. An HTTPS app on another port of the same address can receive PassBox's session cookie.
+- JavaScript memory cannot be wiped with certainty. Key bytes are zeroed, but copies of the password text can stay in memory for a while.
+- If email is not set up and 2FA is off, anyone who gets hold of the Recovery Key can take over the account with that alone, and the user is not notified.
+- If the Master Password and the Recovery Key are both lost, the vault can never be opened again.
 
-## Kayıt türleri
+## Item types
 
-Beş tür de her kullanıcıya açıktır; herkes "Yeni kayıt" menüsünden ihtiyacı olanı seçer. Kaydın tamamı, türü ve adı dahil, tek bir JSON olarak tarayıcıda şifrelenir. Klasör ve favori bilgisi de bu JSON'un içindedir, sunucu bunları görmez.
+All five types are open to every user; everyone picks what they need from the "New item" menu. The whole item, including its type and name, is encrypted in the browser as a single JSON. The folder and the favorite mark are in this JSON too, so the server does not see them.
 
-| Tür | Alanlar | Ek işlev |
+| Type | Fields | Extra function |
 | --- | --- | --- |
-| Giriş bilgisi | Ad, site adresi, kullanıcı adı, parola, not | Parola üretici |
-| API anahtarı | Ad, servis, anahtar, gizli anahtar, ortam (test veya canlı), bitiş tarihi, not | Süresi yaklaşan anahtarı listede işaretleme |
-| SSH | Ad, sunucu, port, kullanıcı, parola veya özel anahtar, anahtar parolası, not | Hazır `ssh` komutunu kopyalama |
-| Veritabanı | Ad, veritabanı türü, sunucu, port, veritabanı adı, kullanıcı, parola, not | Bağlantı adresini kopyalama |
-| Güvenli not | Ad, metin | Diğer türlere uymayan gizli bilgiler |
+| Login | Name, site address, username, password, notes | Password generator |
+| API key | Name, service, key, secret key, environment (test or live), expiry date, notes | Marks keys that expire soon in the list |
+| SSH | Name, host, port, user, password or private key, key passphrase, notes | Copies a ready `ssh` command |
+| Database | Name, database type, host, port, database name, user, password, notes | Copies the connection address |
+| Secure note | Name, text | Secrets that do not fit the other types |
 
-## Veri modeli
+## Data model
 
-On üç tablo beş Django uygulamasına dağılır. Kayıt adı, türü ve klasörü hiçbir sütunda açık durmaz; kasa içeriği yalnızca `VaultItem.ciphertext` alanındadır.
+Thirteen tables are spread over five Django apps. The name, type and folder of an item are never readable in any column; the vault content is only in the `VaultItem.ciphertext` field.
 
-| Uygulama | Model | Başlıca alanlar | Not |
+| App | Model | Main fields | Note |
 | --- | --- | --- | --- |
-| accounts | `User` | id (UUID), email, password, kdf_salt, kdf_params, email_verified_at, is_staff, is_active | `password`, giriş anahtarının Argon2id hash'idir; `is_staff` yöneticiyi gösterir |
-| accounts | `Invite` | email, token_hash, is_admin, created_by, expires_at, used_at | Tek kullanımlık, 72 saat geçerli |
-| accounts | `EmailCode` | user, purpose, code_hash, attempts, expires_at | E-posta doğrulama ve kurtarma; yalnızca e-posta ayarlıysa |
-| security | `UserSession` | user, session_key, user_agent, ip, last_seen_at | Oturum ve cihaz listesi |
-| security | `TotpDevice` | user, secret_encrypted, last_used_step, confirmed_at | Gizli anahtar, sunucunun kendi anahtarıyla şifreli |
-| security | `BackupCode` | user, code_hash, used_at | 2FA için 10 yedek kod |
-| security | `RecoveryKit` | user, auth_key_hash, created_at | Recovery Key doğrulaması |
-| vault | `Vault` | id (UUID), owner, created_at | İlk sürümde kullanıcı başına bir kasa; kimliği tarayıcı üretir |
-| vault | `VaultKey` | vault, kind, wrapped_key, nonce, version | Kasa başına iki satır: `master` ve `recovery` |
-| vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Klasörler de burada şifreli kayıttır |
-| audit | `AuditLog` | user, event, target_id, ip, user_agent, created_at | İçerik yazılmaz, 180 gün sonra silinir |
-| instance | `InstanceSettings` | registration_mode, require_2fa | Tek satır |
-| instance | `BackupRun` | started_at, finished_at, status, size_bytes | Panelde son yedeğin durumu |
+| accounts | `User` | id (UUID), email, password, kdf_salt, kdf_params, email_verified_at, is_staff, is_active | `password` is the Argon2id hash of the login key; `is_staff` marks the admin |
+| accounts | `Invite` | email, token_hash, is_admin, created_by, expires_at, used_at | Single use, valid for 72 hours |
+| accounts | `EmailCode` | user, purpose, code_hash, attempts, expires_at | Email verification and recovery; only if email is set up |
+| security | `UserSession` | user, session_key, user_agent, ip, last_seen_at | List of sessions and devices |
+| security | `TotpDevice` | user, secret_encrypted, last_used_step, confirmed_at | The secret is encrypted with the server's own key |
+| security | `BackupCode` | user, code_hash, used_at | 10 backup codes for 2FA |
+| security | `RecoveryKit` | user, auth_key_hash, created_at | Verification of the Recovery Key |
+| vault | `Vault` | id (UUID), owner, created_at | One vault per user in the first release; the browser creates its ID |
+| vault | `VaultKey` | vault, kind, wrapped_key, nonce, version | Two rows per vault: `master` and `recovery` |
+| vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Folders are encrypted items here too |
+| audit | `AuditLog` | user, event, target_id, ip, user_agent, created_at | No content is written; deleted after 180 days |
+| instance | `InstanceSettings` | registration_mode, require_2fa | A single row |
+| instance | `BackupRun` | started_at, finished_at, status, size_bytes | Status of the last backup in the panel |
 
-- `revision` her değişiklikte bir artar ve iki cihazın birbirinin değişikliğini ezmesini önler.
-- `version` şifreleme biçimini tutar; algoritma değişirse eski kayıtlar okunmaya devam eder.
-- Bir tablo ya da alan, onu kullanan aşamada eklenir. Aşama 1'de yalnızca `User` vardır.
+- `revision` increases by one with every change and keeps two devices from overwriting each other's changes.
+- `version` holds the encryption format; if the algorithm changes, old items can still be read.
+- A table or field is added in the phase that uses it. Phase 1 has only `User`.
 
 ## API
 
-Bütün endpoint'ler `/api/v1/` altındadır. `auth/` ile `health/` dışındakiler açık oturum ister. Başkasına ait bir kimlik her zaman 404 döner, böylece kaydın var olduğu da anlaşılmaz.
+All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an open session. An ID that belongs to someone else always returns 404, so that not even its existence is revealed.
 
-| Alan | Endpoint | Metot | Görevi |
+| Area | Endpoint | Method | Job |
 | --- | --- | --- | --- |
-| Giriş | `auth/csrf/` | GET | CSRF cookie'sini verir |
-| Giriş | `auth/prelogin/` | POST | Salt ve KDF ayarlarını verir |
-| Giriş | `auth/register/` | POST | Davetle ya da açık kayıtla hesap oluşturur |
-| Giriş | `auth/verify-email/` | POST | E-posta ayarlıysa adresi kodla doğrular |
-| Giriş | `auth/login/` | POST | Giriş anahtarını doğrular |
-| Giriş | `auth/2fa/` | POST | TOTP kodunu ya da yedek kodu doğrular |
-| Giriş | `auth/logout/` | POST | Oturumu kapatır |
-| Giriş | `auth/recovery/start/` | POST | E-posta ayarlıysa kurtarma kodunu yollar |
-| Giriş | `auth/recovery/verify/` | POST | Recovery Key'i, e-posta ayarlıysa kodu da doğrular; VEK'in kurtarma kopyasını verir |
-| Giriş | `auth/recovery/complete/` | POST | Yeni parola değerlerini ve yeni Recovery Key'i yazar |
-| Hesap | `account/` | GET | Profil ve KDF ayarları |
-| Hesap | `account/password/` | POST | Master Password değiştirir |
-| Hesap | `account/recovery-key/` | POST | Recovery Key'i yeniler |
-| Hesap | `account/2fa/` | POST, DELETE | 2FA kurulumunu başlatır ya da kapatır |
-| Hesap | `account/2fa/confirm/` | POST | İlk kodu doğrular, yedek kodları verir |
-| Hesap | `account/sessions/` | GET, DELETE | Oturumları listeler ya da diğerlerini kapatır |
-| Hesap | `account/sessions/{id}/` | DELETE | Tek bir oturumu kapatır |
-| Hesap | `account/audit/` | GET | Kullanıcının güvenlik geçmişi |
-| Kasa | `vaults/` | GET | Kasayı ve şifreli VEK'i verir |
-| Kasa | `vaults/{id}/items/` | GET, POST | Şifreli kayıtları sayfalı listeler ya da ekler |
-| Kasa | `vaults/{id}/items/{item_id}/` | PUT, DELETE | Kaydı değiştirir ya da siler; sürüm uyuşmazsa 409 |
-| Yönetim | `admin/users/` | GET | Kullanıcıları listeler |
-| Yönetim | `admin/users/{id}/` | PATCH, DELETE | Hesabı kapatır, yetki verir ya da siler |
-| Yönetim | `admin/users/{id}/2fa/` | DELETE | Kullanıcının 2FA'sını sıfırlar |
-| Yönetim | `admin/invites/` | GET, POST | Davetleri listeler ya da oluşturur |
-| Yönetim | `admin/invites/{id}/` | DELETE | Daveti iptal eder |
-| Yönetim | `admin/settings/` | GET, PATCH | Kayıt modu ve 2FA zorunluluğu |
-| Yönetim | `admin/health/` | GET | Servislerin ve son yedeğin durumu |
-| Yönetim | `admin/test-email/` | POST | Test e-postası yollar |
-| Sistem | `health/` | GET | Docker healthcheck ve dış izleme |
+| Login | `auth/csrf/` | GET | Gives the CSRF cookie |
+| Login | `auth/prelogin/` | POST | Gives the salt and the KDF settings |
+| Login | `auth/register/` | POST | Creates an account by invite or public registration |
+| Login | `auth/verify-email/` | POST | Verifies the address with a code, if email is set up |
+| Login | `auth/login/` | POST | Verifies the login key |
+| Login | `auth/2fa/` | POST | Verifies the TOTP code or a backup code |
+| Login | `auth/logout/` | POST | Closes the session |
+| Login | `auth/recovery/start/` | POST | Sends the recovery code, if email is set up |
+| Login | `auth/recovery/verify/` | POST | Verifies the Recovery Key, and the code if email is set up; gives the recovery copy of the VEK |
+| Login | `auth/recovery/complete/` | POST | Writes the new password values and the new Recovery Key |
+| Account | `account/` | GET | Profile and KDF settings |
+| Account | `account/password/` | POST | Changes the Master Password |
+| Account | `account/recovery-key/` | POST | Renews the Recovery Key |
+| Account | `account/2fa/` | POST, DELETE | Starts the 2FA setup or turns 2FA off |
+| Account | `account/2fa/confirm/` | POST | Verifies the first code, gives the backup codes |
+| Account | `account/sessions/` | GET, DELETE | Lists the sessions or closes the others |
+| Account | `account/sessions/{id}/` | DELETE | Closes a single session |
+| Account | `account/audit/` | GET | The user's security history |
+| Vault | `vaults/` | GET | Gives the vault and the encrypted VEK |
+| Vault | `vaults/{id}/items/` | GET, POST | Lists the encrypted items in pages or adds one |
+| Vault | `vaults/{id}/items/{item_id}/` | PUT, DELETE | Changes or deletes the item; 409 if the `revision` does not match |
+| Admin | `admin/users/` | GET | Lists the users |
+| Admin | `admin/users/{id}/` | PATCH, DELETE | Disables the account, grants rights or deletes it |
+| Admin | `admin/users/{id}/2fa/` | DELETE | Resets the user's 2FA |
+| Admin | `admin/invites/` | GET, POST | Lists or creates invites |
+| Admin | `admin/invites/{id}/` | DELETE | Cancels the invite |
+| Admin | `admin/settings/` | GET, PATCH | Registration mode and mandatory 2FA |
+| Admin | `admin/health/` | GET | Status of the services and the last backup |
+| Admin | `admin/test-email/` | POST | Sends a test email |
+| System | `health/` | GET | Docker health check and external monitoring |
 
-Veri değiştiren her istek CSRF token'ı taşır. Yönetim yanıtlarında şifreli veri, sarılmış anahtar veya KDF alanı bulunmaz. İstek gövdesi en fazla 128 KB olabilir.
+Every request that changes data carries the CSRF token. Admin responses contain no encrypted data, wrapped key or KDF field. A request body can be at most 128 KB.
 
-## Aşamalar
+## Phases
 
-### Aşama 1: Altyapı
+### Phase 1: Infrastructure
 
-Sonuç: boş uygulama sunucunun IP adresinde ya da alan adında HTTPS ile açılır.
+Result: an empty app opens over HTTPS at the server's IP address or domain name.
 
-- [x] Repo iskeleti; Python paketleri uv, arayüz paketleri npm kilit dosyasıyla sabit
-- [x] Django ayarları `base`, `dev` ve `prod` olarak ayrı
-- [x] İlk migration'dan önce, e-postayla giriş yapan özel `User` modeli
-- [x] React, TypeScript, Vite ve Tailwind iskeleti; metinler baştan çeviri dosyalarında
-- [x] Altı servis healthcheck'leriyle `docker-compose.yml` içinde; `public`, `app` ve `data` ağları ayrı
-- [x] Nginx: derlenmiş arayüz, `/api/` yönlendirmesi, sertifika, baştan açık CSP ve güvenlik başlıkları
-- [x] Üç HTTPS kipi: `own`, `letsencrypt`, `proxy`; sertifikalar kalıcı volume'de
-- [x] Gizli değerler Docker secrets dosyalarından; `.env.example` ve tek komutluk `scripts/setup.sh`
-- [x] GitHub Actions: ruff, pytest, tsc, ESLint, Vitest, imaj derleme ve yığın testi
+- [x] Repository skeleton; Python packages pinned with the uv lock file, interface packages with the npm lock file
+- [x] Django settings split into `base`, `dev` and `prod`
+- [x] A custom `User` model that logs in with email, before the first migration
+- [x] React, TypeScript, Vite and Tailwind skeleton; texts in translation files from the start
+- [x] Six services with health checks in `docker-compose.yml`; separate `public`, `app` and `data` networks
+- [x] Nginx: built interface, `/api/` routing, certificate, CSP and security headers on from the start
+- [x] Three HTTPS modes: `own`, `letsencrypt`, `proxy`; certificates in a persistent volume
+- [x] Secret values from Docker secrets files; `.env.example` and `scripts/setup.sh` as a single command
+- [x] GitHub Actions: ruff, pytest, tsc, ESLint, Vitest, image builds and the stack test
 
-Dosyalar: `docker-compose*.yml`, `nginx/`, `backend/config/settings/`, `backend/apps/accounts/models.py`, `frontend/vite.config.ts`, `scripts/`, `.github/workflows/ci.yml`
+Files: `docker-compose*.yml`, `nginx/`, `backend/config/settings/`, `backend/apps/accounts/models.py`, `frontend/vite.config.ts`, `scripts/`, `.github/workflows/ci.yml`
 
-Bitiş testleri:
+Exit tests:
 
-- [x] `docker compose up -d` sonrasında altı servis de `healthy` görünür.
-- [x] PassBox dışarıya yalnızca 80 ve 443'ü (ya da `.env` içinde onların yerine seçilen portları) açar; 5432 ve 6379 kapalıdır.
-- [x] Worker test e-postası yollar; `web`, `db` ve `redis` internete çıkamaz.
-- [x] `/api/v1/health/` HTTPS üzerinden 200 döner.
-- [x] Yukarıdakiler gerçek sunucuda da geçer. E-posta isteğe bağlı olduğu için test e-postası orada yollanmadı.
+- [x] After `docker compose up -d`, all six services are `healthy`.
+- [x] PassBox opens only 80 and 443 to the outside (or the ports chosen in `.env` instead of them); 5432 and 6379 are closed.
+- [x] The worker sends a test email; `web`, `db` and `redis` cannot reach the internet.
+- [x] `/api/v1/health/` returns 200 over HTTPS.
+- [x] All of the above also pass on the real server. The test email was not sent there, because email is optional.
 
-### Aşama 2: Şifreleme motoru
+### Phase 2: Encryption engine
 
-Sonuç: arayüzden bağımsız, testleri yazılmış bir `crypto` modülü.
+Result: a `crypto` module with tests, independent of the interface.
 
-- [x] Önce `docs/crypto.md`: bayt düzeyinde veri biçimi, etiketler, AAD, test vektörleri
-- [x] Argon2id Web Worker içinde; KDF alt ve üst sınırları, NFKC
-- [x] HKDF ile giriş anahtarı ve KEK ayrımı
-- [x] VEK üretimi; KEK ve kurtarma anahtarıyla ayrı ayrı şifreleme
-- [x] Kayıt şifreleme ve çözme; kasa, kayıt, `version` ve `revision` AAD olarak
-- [x] Recovery Key: kolay okunan gruplar, yazım hatasını yakalayan denetim karakteri
-- [x] Beş kayıt türü ve klasör için Zod şemaları
-- [ ] Argon2id süresinin masaüstünde ve gerçek bir telefonda ölçümü; süreyi durum sayfası gösterir
-- [x] Web Crypto'nun modül dışından çağrılmasını engelleyen ESLint kuralı
+- [x] First `docs/crypto.md`: byte-level data format, labels, AAD, test vectors
+- [x] Argon2id in a Web Worker; lower and upper KDF limits, NFKC
+- [x] Login key and KEK separated with HKDF
+- [x] VEK creation; encrypted separately with the KEK and the recovery key
+- [x] Item encryption and decryption; vault, item, `version` and `revision` as AAD
+- [x] Recovery Key: groups that are easy to read, check characters that catch typos
+- [x] Zod schemas for the five item types and the folder
+- [x] Argon2id time measured on a desktop and on a real phone; the status page shows it
+- [x] An ESLint rule that stops Web Crypto from being called outside the module
 
-Dosyalar: `frontend/src/crypto/` altında `kdf.worker.ts`, `kdf.ts`, `keys.ts`, `items.ts`, `recovery.ts`, `schema.ts`, ortak `primitives.ts`, `encoding.ts`, `error.ts` ve testleri; `backend/tests/test_crypto_vectors.py`; `docs/crypto.md`
+Files: under `frontend/src/crypto/`: `kdf.worker.ts`, `kdf.ts`, `keys.ts`, `items.ts`, `recovery.ts`, `schema.ts`, the shared `primitives.ts`, `encoding.ts`, `error.ts` and their tests; `backend/tests/test_crypto_vectors.py`; `docs/crypto.md`
 
-Bitiş testleri:
+Exit tests:
 
-- [x] Argon2id sonucu argon2-cffi ile, HKDF sonucu RFC 5869 örnekleriyle aynıdır.
-- [x] Yanlış parola, değiştirilmiş veri, başka kayda taşınmış veri ve zayıflatılmış KDF ayarı reddedilir.
-- [x] Birleşik ve ayrık yazılmış aynı Türkçe parola aynı anahtarı verir.
-- [x] Master Password değişince eski kayıtlar açılır; Recovery Key de kasayı açar.
+- [x] The Argon2id result is the same as argon2-cffi's, and the HKDF result is the same as the RFC 5869 examples.
+- [x] A wrong password, modified data, data moved to another item and weakened KDF settings are rejected.
+- [x] The same Turkish password gives the same key in composed and decomposed form.
+- [x] Old items open after the Master Password changes; the Recovery Key opens the vault too.
 
-### Aşama 3: Hesap ve oturum
+### Phase 3: Account and session
 
-Sonuç: kullanıcı davetle kaydolur, giriş yapar ve boş kasasının kilidini açar.
+Result: a user registers with an invite, logs in and unlocks their empty vault.
 
-- [ ] `create_admin_invite` komutu ilk yöneticiye tek kullanımlık kayıt linki üretir; `createsuperuser` ve `changepassword` kapatılır
-- [ ] Davet ve kayıt; kayıtta `Vault`, iki `VaultKey` ve `RecoveryKit` birlikte oluşur. E-posta ayarlıysa adres kodla doğrulanır
-- [ ] `prelogin`, `login` ve `register` yanıtları e-posta kayıtlı olsa da olmasa da aynıdır
-- [ ] Davet linki ve e-postalardaki linkler PassBox'un tam adresini taşır: alan adı ya da IP, 443 değilse portu da
-- [ ] Oturum cookie'si `__Host-` önekli, Secure, HttpOnly ve SameSite=Strict; oturum 7 gün geçerli
-- [ ] Giriş endpoint'lerinde `csrf_protect`, çünkü DRF oturumsuz isteklerde CSRF denetlemez
-- [ ] django-axes: e-posta ve IP başına 5 hatada 15 dakika kilit; giriş endpoint'lerine Nginx'te de istek sınırı
-- [ ] Gerçek istemci IP'si Nginx'ten; `proxy` kipinde yalnızca dıştaki proxy'nin eklediği son adrese güvenilir
-- [ ] Sunucudaki Argon2 belleği 19 MiB; Django varsayılanı her girişte 100 MiB kullanır
-- [ ] Master Password: en az 12 karakter ve yeterli zxcvbn puanı, Türkçe sözlük dahil. Sunucu parolayı görmediği için denetim yalnızca tarayıcıda yapılabilir
-- [ ] Kayıt, giriş ve kilit ekranları; 15 dakika işlem yoksa kilit
+- [ ] The `create_admin_invite` command creates a single-use registration link for the first admin; `createsuperuser` and `changepassword` are disabled
+- [ ] Invites and registration; registration creates the `Vault`, two `VaultKey` rows and the `RecoveryKit` together. If email is set up, the address is verified with a code
+- [ ] The `prelogin`, `login` and `register` responses are the same whether the email is registered or not
+- [ ] The invite link and the links in emails carry the full address of PassBox: domain name or IP, and the port if it is not 443
+- [ ] The session cookie has the `__Host-` prefix and is Secure, HttpOnly and SameSite=Strict; a session is valid for 7 days
+- [ ] `csrf_protect` on the login endpoints, because DRF does not check CSRF on requests without a session
+- [ ] django-axes: a 15-minute lockout after 5 failures per email and IP; rate limits for the login endpoints in Nginx too
+- [ ] The real client IP comes from Nginx; in `proxy` mode only the last address, added by the outer proxy, is trusted
+- [ ] 19 MiB of Argon2 memory on the server; the Django default uses 100 MiB for every login
+- [ ] Master Password: at least 12 characters and a sufficient zxcvbn score, including a Turkish dictionary. The server does not see the password, so only the browser can check this
+- [ ] Registration, login and lock screens; the vault locks after 15 minutes without activity
 
-Dosyalar: `backend/apps/accounts/`, `backend/apps/security/`, `backend/apps/vault/models.py`, `backend/apps/accounts/management/commands/create_admin_invite.py`, `frontend/src/features/auth/`, `frontend/e2e/auth.spec.ts`
+Files: `backend/apps/accounts/`, `backend/apps/security/`, `backend/apps/vault/models.py`, `backend/apps/accounts/management/commands/create_admin_invite.py`, `frontend/src/features/auth/`, `frontend/e2e/auth.spec.ts`
 
-Bitiş testleri:
+Exit tests:
 
-- [ ] Playwright bütün ağ isteklerini kaydeder; hiçbirinde Master Password, KEK veya açık VEK bulunmaz.
-- [ ] CSRF token'ı olmayan giriş isteği 403 döner.
-- [ ] Beş hatalı denemeden sonra doğru parola da 15 dakika boyunca reddedilir.
-- [ ] Kullanılmış veya süresi dolmuş davet linki çalışmaz.
-- [ ] Kayıtlı bir e-postayla yapılan kayıt denemesi, yeni bir e-postadan ayırt edilemez.
-- [ ] E-posta ayarlanmamış bir kurulumda davetle kayıt ve giriş çalışır.
+- [ ] Playwright records all network requests; none of them contains the Master Password, the KEK or the unencrypted VEK.
+- [ ] A login request without a CSRF token returns 403.
+- [ ] After five failed attempts, the correct password is also rejected for 15 minutes.
+- [ ] A used or expired invite link does not work.
+- [ ] A registration attempt with a registered email cannot be told apart from one with a new email.
+- [ ] Registration by invite and login work on an installation where email is not set up.
 
-### Aşama 4: Kasa
+### Phase 4: Vault
 
-Sonuç: kullanıcı beş türde kayıt ekler, bulur, düzenler ve kopyalar.
+Result: the user adds, finds, edits and copies items of five types.
 
-- [ ] `VaultItem` modeli ve API'si; her sorgu kasa sahibine göre süzülür, liste sayfalıdır
-- [ ] Kayıt kimliği tarayıcıda üretilir; `revision` uyuşmazsa 409
-- [ ] Sınırlar: kayıt başına 64 KB, kullanıcı başına 5.000 kayıt
-- [ ] Beş tür için form, liste ve ayrıntı ekranları; klasörler ve favoriler
-- [ ] Arama, kilit açıldıktan sonra çözülen kayıtlar üzerinde tarayıcıda yapılır
-- [ ] Parola üretici: uzunluk, karakter türleri, eşit dağılımlı rastgelelik
-- [ ] Kopyalanan gizli değer 30 saniye sonra panodan silinir
+- [ ] The `VaultItem` model and its API; every query is filtered by the owner of the vault, and the list is paginated
+- [ ] The item ID is created in the browser; 409 if the `revision` does not match
+- [ ] Limits: 64 KB per item, 5,000 items per user
+- [ ] Form, list and detail screens for the five types; folders and favorites
+- [ ] Search runs in the browser, over the items decrypted after unlocking
+- [ ] Password generator: length, character types, uniform randomness
+- [ ] A copied secret is cleared from the clipboard after 30 seconds
 
-Dosyalar: `backend/apps/vault/`, `backend/tests/test_isolation.py`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
+Files: `backend/apps/vault/`, `backend/tests/test_isolation.py`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
 
-Bitiş testleri:
+Exit tests:
 
-- [ ] Ahmet, Mehmet'in kasasına her endpoint'te ve her metotta 404 alır. Yeni eklenen bir endpoint bu testte yoksa CI hata verir.
-- [ ] Veritabanı dökümünde kayıt adı, kullanıcı adı veya parola düz metin olarak geçmez.
-- [ ] Aynı kaydı iki sekmede değiştirmek veri kaybettirmez, ikinci sekme uyarı gösterir.
-- [ ] 2.000 kayıtla kilit açma ve arama takılmadan çalışır.
+- [ ] Ahmet gets 404 for Mehmet's vault on every endpoint with every method. If a new endpoint is missing from this test, CI fails.
+- [ ] No item name, username or password appears as plain text in a database dump.
+- [ ] Changing the same item in two tabs loses no data; the second tab shows a warning.
+- [ ] Unlocking and searching run smoothly with 2,000 items.
 
-### Aşama 5: Hesap güvenliği
+### Phase 5: Account security
 
-Sonuç: kullanıcı 2FA açar, parolasını değiştirir, hesabını kurtarır ve oturumlarını yönetir.
+Result: the user turns on 2FA, changes their password, recovers their account and manages their sessions.
 
-- [ ] TOTP 2FA: QR kod, ilk kod onayı, 10 yedek kod
-- [ ] TOTP gizli anahtarı sunucu anahtarıyla şifreli; kullanılmış kod ikinci kez kabul edilmez
-- [ ] TOTP adımında 5 hatada giriş baştan başlar; hatalar giriş kilidine de sayılır
-- [ ] Master Password değişikliği tek transaction'da; diğer oturumlar kapanır
-- [ ] Recovery Key ile kurtarma ve ardından yeni Recovery Key; e-posta ayarlıysa ek bir kodla
-- [ ] Oturum listesi, tek tek ve toplu kapatma
-- [ ] Güvenlik geçmişi: yeni cihaz, parola değişikliği, kurtarma, 2FA kapatma. E-posta ayarlıysa aynı olaylar ayrıca bildirilir
-- [ ] Zayıf ve tekrarlanan parola raporu yalnızca tarayıcıda hesaplanır
+- [ ] TOTP 2FA: QR code, confirmation of the first code, 10 backup codes
+- [ ] The TOTP secret is encrypted with the server's key; a used code is not accepted a second time
+- [ ] After 5 failures in the TOTP step, login starts over; these failures count toward the login lockout too
+- [ ] The Master Password changes in a single transaction; other sessions are closed
+- [ ] Recovery with the Recovery Key, then a new Recovery Key; with an additional code if email is set up
+- [ ] Session list, closing sessions one by one and all at once
+- [ ] Security history: new device, password change, recovery, 2FA turned off. If email is set up, the user is also notified of the same events
+- [ ] The report on weak and reused passwords is computed only in the browser
 
-Dosyalar: `backend/apps/security/`, `backend/apps/audit/`, `frontend/src/features/security/`, `frontend/e2e/recovery.spec.ts`
+Files: `backend/apps/security/`, `backend/apps/audit/`, `frontend/src/features/security/`, `frontend/e2e/recovery.spec.ts`
 
-Bitiş testleri:
+Exit tests:
 
-- [ ] 2FA açıkken kod doğrulanmadan şifreli VEK verilmez.
-- [ ] Parola değişikliği yarıda kesilirse eski parola çalışmaya devam eder.
-- [ ] Parola değişince diğer cihazların istekleri reddedilir.
-- [ ] Kurtarmadan sonra eski parola ve eski Recovery Key çalışmaz; kurtarma, e-posta ayarlı olsa da olmasa da 2FA'yı atlatmaz.
+- [ ] With 2FA on, the encrypted VEK is not given out before the code is verified.
+- [ ] If a password change is cut off halfway, the old password keeps working.
+- [ ] After the password changes, requests from other devices are rejected.
+- [ ] After recovery, the old password and the old Recovery Key do not work; recovery does not bypass 2FA, whether email is set up or not.
 
-### Aşama 6: Yönetim paneli
+### Phase 6: Admin panel
 
-Sonuç: yönetici kullanıcıları ve sunucuyu yönetir, kasa içeriğine ulaşamaz.
+Result: the admin manages the users and the server, and cannot reach the vault content.
 
-- [ ] Kullanıcı listesi: durum, son giriş, kayıt sayısı, hesap kapatma ve silme
-- [ ] Davet oluşturma ve iptal; link oluşturulunca bir kez gösterilir, e-posta ayarlıysa ayrıca yollanır
-- [ ] Kayıt modu: yalnızca davet (varsayılan), herkese açık, kapalı. Herkese açık kayıt yalnızca e-posta ayarlıysa seçilebilir
-- [ ] Bütün kullanıcılar için 2FA zorunluluğu seçeneği
-- [ ] 2FA cihazını ve yedek kodlarını kaybeden kullanıcının 2FA'sını sıfırlama
-- [ ] Sistem durumu: PostgreSQL, Redis, worker, disk, son yedek. Aşama 7'ye kadar "yedek yok" görünür
-- [ ] Test e-postası düğmesi; SMTP ayarları panele taşınmaz, `.env` ve `secrets/` dosyalarında kalır
-- [ ] Yönetici işlemleri de güvenlik geçmişine yazılır
+- [ ] User list: status, last login, number of items, disabling and deleting accounts
+- [ ] Creating and cancelling invites; the link is shown once when it is created, and is also sent if email is set up
+- [ ] Registration mode: invite only (default), public, closed. Public registration can be selected only if email is set up
+- [ ] An option that makes 2FA mandatory for all users
+- [ ] Resetting the 2FA of a user who lost the 2FA device and the backup codes
+- [ ] System status: PostgreSQL, Redis, worker, disk, last backup. Until Phase 7 it shows "no backup"
+- [ ] A test email button; the SMTP settings are not moved to the panel, they stay in `.env` and the `secrets/` files
+- [ ] Admin actions are written to the security history too
 
-Dosyalar: `backend/apps/instance/`, `frontend/src/features/admin/`, `frontend/e2e/admin.spec.ts`
+Files: `backend/apps/instance/`, `frontend/src/features/admin/`, `frontend/e2e/admin.spec.ts`
 
-Bitiş testleri:
+Exit tests:
 
-- [ ] Normal kullanıcı her yönetim endpoint'inde 403 alır.
-- [ ] Yönetim yanıtlarında şifreli veri, sarılmış anahtar veya KDF alanı bulunmaz.
-- [ ] Son yönetici kendi yetkisini kaldıramaz ve hesabını silemez.
+- [ ] A normal user gets 403 on every admin endpoint.
+- [ ] Admin responses contain no encrypted data, wrapped key or KDF field.
+- [ ] The last admin cannot remove their own admin rights and cannot delete their account.
 
-### Aşama 7: Yayın
+### Phase 7: Release
 
-Sonuç: başka biri PassBox'u yalnızca README'yi izleyerek kurabilir.
+Result: someone else can install PassBox just by following the README.
 
-- [ ] Container'lar root olmayan kullanıcıyla, salt okunur dosya sistemiyle ve ek yetkisiz çalışır
-- [ ] CSP'ye Trusted Types; worker adresi için bir izin politikası gerekir
-- [ ] Her gün `pg_dump`, `age` ile şifreleme, sunucu dışına kopya; 7 günlük ve 4 haftalık yedek
-- [ ] Yedeği açan özel anahtar sunucuda durmaz; `secrets/` dosyalarının ayrıca saklanması gerektiği belgelenir
-- [ ] `restore.sh` ve güncelleme adımları
-- [ ] pip-audit, npm audit ve Trivy taramaları CI'da
-- [ ] Etiketli sürümler, cosign ile imzalı imajlar
-- [ ] README, kurulum, güvenlik ve mimari belgeleri ekran görüntüleriyle
-- [ ] Kendi kurulumunu izlemek için PulseWatch'a `/api/v1/health/` adresi
+- [ ] Containers run as a non-root user, with a read-only file system and without extra privileges
+- [ ] Trusted Types in the CSP; this needs a policy for the worker address
+- [ ] Daily `pg_dump`, encryption with `age`, a copy outside the server; 7 daily and 4 weekly backups
+- [ ] The private key that opens the backup is not kept on the server; the documents say that the `secrets/` files must be stored separately
+- [ ] `restore.sh` and the update steps
+- [ ] pip-audit, npm audit and Trivy scans in CI
+- [ ] Tagged releases, images signed with cosign
+- [ ] README, installation, security and architecture documents with screenshots
+- [ ] The `/api/v1/health/` address in PulseWatch, to monitor our own installation
 
-Dosyalar: `scripts/backup.sh`, `scripts/restore.sh`, `SECURITY.md`, `docs/`, `.github/workflows/release.yml`
+Files: `scripts/backup.sh`, `scripts/restore.sh`, `SECURITY.md`, `docs/`, `.github/workflows/release.yml`
 
-Bitiş testleri:
+Exit tests:
 
-- [ ] Yedek boş bir sunucuya geri yüklenir ve kullanıcı eski parolasıyla kasasını açar.
-- [ ] Container'lar yeniden başlatılınca veri kaybolmaz.
-- [ ] OWASP ZAP taramasında yüksek önem dereceli bulgu çıkmaz.
-- [ ] Projeyi bilmeyen biri kurulumu README ile tamamlar.
+- [ ] The backup is restored to an empty server, and a user opens their vault with their old password.
+- [ ] No data is lost when the containers are restarted.
+- [ ] An OWASP ZAP scan has no high-severity findings.
+- [ ] Someone who does not know the project completes the installation with the README.
 
-## Başkalarının parolasını saklamadan önce
+## Before storing other people's passwords
 
-Bu iki koşul sağlanana kadar README'nin başında "deneysel" uyarısı durur:
+The "experimental" warning stays at the top of the README until both conditions are met:
 
-1. Yedi aşamanın bütün bitiş testleri aynı sürümde geçer.
-2. `crypto` modülünü ve giriş akışını, projede çalışmamış bir güvenlik uzmanı inceler.
+1. All exit tests of the seven phases pass in the same version.
+2. A security expert who has not worked on the project reviews the `crypto` module and the login flow.
 
-## İlk sürüme girmeyenler
+## Not in the first release
 
-Takım kasaları ve paylaşım, tarayıcı eklentisi, mobil uygulama, CLI, Bitwarden içe ve dışa aktarma, kasa anahtarını yenileme.
+Team vaults and sharing, browser extension, mobile app, CLI, Bitwarden import and export, renewing the vault key.
 
-## Komutlar
+## Commands
 
-Geliştirme (Django 8010'da çalışır; 8000 başka projelerde sık kullanılır):
+Development (Django runs on 8010; 8000 is often used by other projects):
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d --wait
@@ -460,7 +460,7 @@ cd backend && uv sync && uv run python manage.py migrate && uv run python manage
 cd frontend && npm ci && npm run dev
 ```
 
-Kontroller, commit'ten önce hepsi geçmeli:
+Checks, all of them must pass before a commit:
 
 ```bash
 cd backend && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts && uv run python manage.py makemigrations --check --dry-run && uv run pytest
@@ -468,29 +468,30 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 python scripts/smoke_test.py
 ```
 
-`smoke_test.py` PassBox'u gerçek container'larla geçici olarak kurar, her HTTPS kipini dener ve kurduğu her şeyi siler.
+`smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode and removes everything it installed.
 
-## Kod kuralları
+## Code rules
 
-- Tanımlayıcılar İngilizce; yorumlar, belgeler ve commit mesajları Türkçedir.
-- Kullanıcının gördüğü her arayüz metni `frontend/src/i18n/tr.json` ve `en.json` dosyalarındadır. API metin değil hata kodu döner, metni arayüz seçer.
-- Satır sonları LF'dir; kabuk betikleri container'da çalışır.
-- Yorum, kodun ne yaptığını değil neden öyle yapıldığını söyler.
-- Güvenlik davranışı testle birlikte yazılır: önce reddedilmesi gereken durum, sonra çalışması gereken.
+- Everything in the repository is in English: identifiers, comments, documents, script output, test names, branch names, commit messages and pull requests. Turkish appears only in text for Turkish-speaking users, such as `frontend/src/i18n/tr.json`, and in test data. Commits and pull requests from before this rule (2026-12-20) stay in Turkish.
+- Every interface text that the user sees is in `frontend/src/i18n/tr.json` and `en.json`. The API returns error codes, not text; the interface picks the text.
+- Line endings are LF; shell scripts run in containers.
+- A comment says why the code is the way it is, not what it does.
+- Security behavior is written together with its test: first the case that must be rejected, then the case that must work.
 
-## Çalışma biçimi
+## Way of working
 
-- Her aşama kendi branch'inde küçük commit'lerle ilerler.
-- Proje sahibi açıkça söylemeden GitHub'a gönderilmez, sürüm yayınlanmaz, sunucuya kurulmaz.
-- Aşama sonunda bitiş testlerinin gerçek çıktısı gösterilir. Koşulamayan test açıkça yazılır ve aşama bitti sayılmaz.
+- Each phase proceeds in its own branch with small commits.
+- Nothing is pushed to GitHub, released or installed on the server unless the project owner explicitly says so.
+- At the end of a phase, the real output of the exit tests is shown. A test that could not be run is stated openly, and the phase does not count as complete.
 
-## Özgün plana eklenenler
+## Added to the original plan
 
-Aşağıdakiler ilk plan metninde yoktu; proje sahibi onayladıktan sonra yukarıdaki bölümlere işlendi.
+The following were not in the first text of the plan; they were worked into the sections above after the project owner approved them.
 
-- Master Password için NFKC, CSP'nin Aşama 1'den itibaren açık olması, VEK kopyalarının ve `revision`'ın AAD'ye girmesi
-- Davet token'ının adresin `#` kısmında taşınması, TOTP deneme sınırı, kayıtta da e-postanın belli edilmemesi
-- `proxy` kipinde yalnızca son proxy adresine güvenilmesi, sayfalı kayıt listesi, yedekleme yazılana kadar "yedek yok" gösterimi
-- Yöneticinin 2FA sıfırlayabilmesi, AGPL-3.0, Türkçe ve İngilizce arayüz, alan adı olmadan IP ile kurulum
-- E-postanın isteğe bağlı olması: alan adı olmadan e-posta yollamak çoğu kurulumda uğraştırır, şifreleme ve giriş ise e-postaya bağlı değildir
-- `own` HTTPS kipi: alan adı olmayan ve 80 portu dolu bir sunucuda Let's Encrypt sertifikası, o portu kullanan siteye dokunmadan alınamaz
+- NFKC for the Master Password, the CSP being on since Phase 1, AAD for the VEK copies and `revision` in the AAD
+- The invite token travelling in the `#` part of the address, the limit on TOTP attempts, not revealing the email at registration either
+- Trusting only the last proxy address in `proxy` mode, the paginated item list, showing "no backup" until backups are written
+- The admin being able to reset 2FA, AGPL-3.0, the interface in Turkish and English, installation with an IP and without a domain name
+- Email being optional: sending email without a domain name is a struggle on most installations, while encryption and login do not depend on email
+- The `own` HTTPS mode: on a server without a domain name and with port 80 taken, a Let's Encrypt certificate cannot be obtained without touching the site that uses that port
+- English as the language of the repository

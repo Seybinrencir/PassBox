@@ -1,4 +1,4 @@
-"""prod ayarları ayrı bir süreçte yüklenir; bu sürecin dev ayarlarına karışmaz."""
+"""The prod settings load in a separate process and do not mix with the dev settings of this one."""
 
 import json
 import os
@@ -20,10 +20,10 @@ print(json.dumps({name: getattr(s, name) for name in names}))
 @pytest.fixture
 def run(tmp_path):
     (tmp_path / "django_secret_key").write_text("k" * 64 + "0123456789abcdef\n")
-    (tmp_path / "postgres_password").write_text("parola\n")
+    (tmp_path / "postgres_password").write_text("password\n")
 
     def run(*command, **variables):
-        # Geliştiricinin kendi ortamındaki ayarlar sonucu değiştirmesin.
+        # Settings from the developer's own environment must not change the result.
         prefixes = ("PASSBOX_", "EMAIL_", "POSTGRES_", "REDIS_", "DJANGO_")
         env = {key: value for key, value in os.environ.items() if not key.startswith(prefixes)}
         env |= {
@@ -69,14 +69,14 @@ def test_knows_its_public_address(run, host, port, url):
 @pytest.mark.parametrize(
     ("variables", "message"),
     [
-        ({"PASSBOX_HOST": ""}, "PASSBOX_HOST tanımlı değil"),
-        ({"PASSBOX_HOST": "https://passbox.example.com"}, "PASSBOX_HOST https://"),
-        ({"PASSBOX_HOST": "Passbox.example.com"}, "PASSBOX_HOST https://"),
-        ({"PASSBOX_HOST": "203.0.113.999"}, "PASSBOX_HOST https://"),
-        ({"PASSBOX_HOST": "203.0.113.10; return 200"}, "PASSBOX_HOST https://"),
-        # Büyük harfle yazılan değer e-postayı sessizce şifresiz yollamamalı.
-        ({"EMAIL_SECURITY": "STARTTLS"}, "EMAIL_SECURITY şunlardan biri"),
-        ({"PASSBOX_SECRETS_DIR": "/yok"}, "django_secret_key gizli değeri yok"),
+        ({"PASSBOX_HOST": ""}, "PASSBOX_HOST is not set"),
+        ({"PASSBOX_HOST": "https://passbox.example.com"}, "PASSBOX_HOST must be an IPv4 address"),
+        ({"PASSBOX_HOST": "Passbox.example.com"}, "PASSBOX_HOST must be an IPv4 address"),
+        ({"PASSBOX_HOST": "203.0.113.999"}, "PASSBOX_HOST must be an IPv4 address"),
+        ({"PASSBOX_HOST": "203.0.113.10; return 200"}, "PASSBOX_HOST must be an IPv4 address"),
+        # A value written in uppercase must not silently send email unencrypted.
+        ({"EMAIL_SECURITY": "STARTTLS"}, "EMAIL_SECURITY must be one of these"),
+        ({"PASSBOX_SECRETS_DIR": "/missing"}, "The secret django_secret_key is missing"),
     ],
 )
 def test_refuses_to_start_with_a_wrong_value(run, variables, message):

@@ -14,7 +14,7 @@ async function derive({ password, salt, params }: KdfRequest): Promise<KdfRespon
     outputType: "binary",
   });
   password.fill(0);
-  // Ana anahtar Worker'dan çıkmaz, sayfaya yalnızca ondan türetilenler gider.
+  // The master key does not leave the Worker, the page gets only what is derived from it.
   return deriveKeys("master", await hkdfSource(masterKey as Bytes));
 }
 

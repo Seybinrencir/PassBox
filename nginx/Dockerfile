@@ -7,10 +7,10 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM nginx:1.30-alpine
-# openssl, "own" kipinde PassBox'un kendi sertifikasını üretir.
+# openssl creates PassBox's own certificate in "own" mode.
 RUN apk add --no-cache openssl && rm /etc/nginx/conf.d/default.conf
-# Volume, klasörleri ve sahiplerini ilk açılışta buradan alır. ACME modülü root olarak çalışmaz,
-# own klasöründeki anahtarları ise yalnızca root okur.
+# On the first start, the volume takes the folders and their owners from here. The ACME module does
+# not run as root, while only root reads the keys in the own folder.
 RUN install -d /var/lib/passbox \
     && install -d -o nginx -g nginx -m 0700 /var/lib/passbox/acme \
     && install -d -m 0700 /var/lib/passbox/own

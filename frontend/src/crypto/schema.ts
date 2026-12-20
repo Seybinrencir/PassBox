@@ -1,11 +1,11 @@
 import * as z from "zod";
 import { isUuid } from "./encoding";
 
-// Zod, nesne şemalarını hızlandırmak için new Function kullanır ve CSP bunu engeller. Ayar,
-// ilk şema oluşmadan önce yapılmalıdır.
+// Zod uses new Function to speed up object schemas, and the CSP blocks that. This has to be set
+// before the first schema is created.
 z.config({ jitless: true });
 
-/** Sunucudan gelen KDF ayarının sınırları. */
+/** The limits of the KDF settings that come from the server. */
 export const kdfParamsSchema = z.strictObject({
   algorithm: z.literal("argon2id"),
   memory_kib: z
@@ -23,8 +23,8 @@ const port = z.int().min(1).max(65535).nullable();
 const common = { name, folderId: text.refine(isUuid).nullable(), favorite: z.boolean() };
 
 /**
- * Kaydın şifrelenen içeriği. Alan eklemek ya da değiştirmek biçimin sürümünü artırır; kurallar
- * docs/crypto.md'de.
+ * The content of an item that is encrypted. Adding or changing a field raises the version of the
+ * format; the rules are in docs/crypto.md.
  */
 export const itemSchema = z.discriminatedUnion("type", [
   z.strictObject({

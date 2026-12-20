@@ -1,53 +1,53 @@
 # PassBox
 
-Kendi sunucuna kurduğun, çok kullanıcılı parola yöneticisi. Kayıtlar tarayıcında şifrelenir, sunucu yalnızca şifreli veriyi saklar.
+A multi-user password manager that you run on your own server. Items are encrypted in your browser, and the server stores only encrypted data.
 
-> **Deneysel.** PassBox henüz geliştiriliyor ve bir güvenlik uzmanı tarafından incelenmedi. Gerçek parolalarını saklama.
+> **Experimental.** PassBox is still in development and has not been reviewed by a security expert. Do not store your real passwords in it.
 
-## Durum
+## Status
 
-Şu an altyapı ve şifreleme modülü var: altı servis kurulur, uygulama HTTPS ile açılır ve şifrelemeyi cihazında dener. Hesap ve kasa ekranları sonraki aşamalarda gelecek. Planın tamamı [AGENTS.md](AGENTS.md), şifreli verinin biçimi [docs/crypto.md](docs/crypto.md) dosyasında.
+So far PassBox has its infrastructure and its encryption module: six services are installed, the app opens over HTTPS and tries its encryption on your device. The account and vault screens come in the next phases. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
 
-## Kurulum
+## Installation
 
-Docker Engine 25 ya da üstü ve Compose eklentisi gerekir. Alan adı gerekmez. Altı servis birlikte yaklaşık 450 MB bellek kullanır.
+You need Docker Engine 25 or newer with the Compose plugin. You do not need a domain name. The six services use about 450 MB of memory together.
 
 ```bash
 git clone https://github.com/Seybinrencir/PassBox.git
 cd PassBox
-sh scripts/setup.sh 203.0.113.10      # kendi sunucunun IP adresi ya da alan adın
+sh scripts/setup.sh 203.0.113.10      # the IP address or domain name of your server
 docker compose up -d --build
 ```
 
-443 portu doluysa sonuna başka bir port ekle, örneğin `sh scripts/setup.sh 203.0.113.10 8443`. Sunucunun güvenlik duvarında da o portu aç.
+If port 443 is taken, add another port at the end, for example `sh scripts/setup.sh 203.0.113.10 8443`. Open that port in the firewall of the server too.
 
-`docker compose ps` altı servisi de `healthy` gösterince PassBox'u `https://` ile aç. Port 443 değilse onu da yaz: `https://203.0.113.10:8443`.
+When `docker compose ps` shows all six services as `healthy`, open PassBox with `https://`. If the port is not 443, add it as well: `https://203.0.113.10:8443`.
 
-### Tarayıcı uyarısı
+### Browser warning
 
-IP adresiyle kurulumda PassBox kendi sertifikasını üretir. Tarayıcın onu tanımadığı için uyarı gösterir. Uyarıyı her seferinde geçmek yerine PassBox'un sertifika otoritesini (CA) cihazına bir kez ekle, çünkü uyarıyı geçmeye alışan kişi araya giren bir saldırganı fark edemez.
+When installed with an IP address, PassBox creates its own certificate. Your browser does not know it and shows a warning. Instead of skipping the warning every time, add PassBox's certificate authority (CA) to your device once, because someone who is used to skipping the warning cannot notice an attacker in between.
 
-1. Sunucuda CA dosyasını al:
+1. Get the CA file on the server:
    ```bash
    docker compose exec -T nginx sh -c 'cat "/var/lib/passbox/own/$PASSBOX_HOST/ca.crt"' > passbox-ca.crt
    ```
-2. Dosyayı cihazına SSH ile kopyala, örneğin `scp kullanici@203.0.113.10:PassBox/passbox-ca.crt .`
-3. Cihazına ekle:
-   - **Windows:** dosyayı aç, "Sertifika Yükle", "Güvenilen Kök Sertifika Yetkilileri".
-   - **macOS:** Anahtar Zinciri Erişimi'ne ekle, "Her Zaman Güven" seç.
-   - **Android:** Ayarlar'da "CA sertifikası" ara ve dosyayı yükle.
-   - **iOS:** dosyayı aç, profili yükle, sonra Ayarlar > Genel > Hakkında > Sertifika Güven Ayarları'ndan aç.
-   - **Firefox:** Ayarlar > Sertifikalar > Yetkililer > İçe aktar.
+2. Copy the file to your device over SSH, for example `scp user@203.0.113.10:PassBox/passbox-ca.crt .`
+3. Add it to your device:
+   - **Windows:** open the file, "Install Certificate", "Trusted Root Certification Authorities".
+   - **macOS:** add it to Keychain Access and choose "Always Trust".
+   - **Android:** search for "CA certificate" in Settings and install the file.
+   - **iOS:** open the file, install the profile, then turn it on in Settings > General > About > Certificate Trust Settings.
+   - **Firefox:** Settings > Privacy & Security > View Certificates > Authorities > Import.
 
-Bu CA yalnızca PassBox'un adresi için geçerlidir. Windows, Chromium ve Firefox'ta denendi: aynı CA'nın başka bir site için imzaladığı sertifikayı üçü de reddediyor. Telefonlarda henüz denenmedi.
+This CA is valid only for the address of PassBox. It was tested on Windows, in Chromium and in Firefox: all three reject a certificate that the same CA signed for another site. It has not been tested on phones yet.
 
 ### Let's Encrypt
 
-Adresin internetten görünüyorsa ve 80 portuna gelen istekler PassBox'a ulaşıyorsa uyarısız bir sertifika alabilirsin. Alan adıyla kurulumda `setup.sh` bunu kendisi seçer. IP adresiyle de çalışır: `.env` içinde `PASSBOX_TLS=letsencrypt` yaz ve `docker compose up -d` çalıştır.
+If your address is reachable from the internet and requests to port 80 reach PassBox, you can get a certificate without a warning. When you install with a domain name, `setup.sh` selects this by itself. It also works with an IP address: set `PASSBOX_TLS=letsencrypt` in `.env` and run `docker compose up -d`.
 
-### Başka bir proxy'nin arkasında
+### Behind another proxy
 
-HTTPS'i aynı sunucudaki bir Nginx ya da Caddy sağlıyorsa `.env` içindeki `COMPOSE_FILE` satırını aç. PassBox o zaman yalnızca `127.0.0.1:8080`'i dinler. Nginx için örnek:
+If an Nginx or Caddy on the same server provides HTTPS, enable the `COMPOSE_FILE` line in `.env`. PassBox then listens only on `127.0.0.1:8080`. An example for Nginx:
 
 ```nginx
 location / {
@@ -57,34 +57,34 @@ location / {
 }
 ```
 
-### E-posta
+### Email
 
-E-posta isteğe bağlıdır, PassBox onsuz da çalışır. Kullanmak istersen `.env` içindeki `EMAIL_` satırlarını doldur, SMTP parolasını `secrets/email_password` dosyasına yaz. Sonra:
+Email is optional, PassBox works without it too. If you want to use it, fill in the `EMAIL_` lines in `.env` and write the SMTP password to the file `secrets/email_password`. Then:
 
 ```bash
 docker compose up -d --force-recreate worker
-docker compose exec web python manage.py send_test_email sen@example.com
+docker compose exec web python manage.py send_test_email you@example.com
 ```
 
-Komut e-postanın yollandığını ya da neden yollanamadığını söyler.
+The command tells you that the email was sent, or why it could not be sent.
 
-### Güncelleme
+### Updating
 
 ```bash
 git pull
 docker compose up -d --build
 ```
 
-`.env` dosyasını ve `secrets/` klasörünü ayrıca yedekle. `secrets/postgres_password` kaybolursa veritabanına bağlanılamaz.
+Back up the `.env` file and the `secrets/` folder separately. If `secrets/postgres_password` is lost, PassBox cannot connect to the database.
 
-## Güvenlik modelinin sınırı
+## The limit of the security model
 
-Sunucuyu yöneten kişi parolalarını veritabanından okuyamaz, ama arayüz kodunu değiştirip yeni girilen parolaları çalabilir. PassBox'u yalnızca güvendiğin birinin sunucusunda kullan. Öteki sınırlar [AGENTS.md](AGENTS.md#modelin-sınırları) dosyasında.
+The person who runs the server cannot read your passwords from the database, but can change the interface code and steal passwords that are typed from then on. Use PassBox only on the server of someone you trust. The other limits are in [AGENTS.md](AGENTS.md#limits-of-the-model).
 
-## Geliştirme
+## Development
 
-Komutlar ve kurallar [AGENTS.md](AGENTS.md#komutlar) dosyasında.
+The commands and rules are in [AGENTS.md](AGENTS.md#commands).
 
-## Lisans
+## License
 
 [AGPL-3.0](LICENSE)

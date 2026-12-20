@@ -12,7 +12,7 @@ export function toBase64(bytes: Bytes): string {
   return btoa(binary);
 }
 
-/** `length` verilirse metin tam o kadar bayt taşımalıdır. */
+/** If `length` is given, the text must carry exactly that many bytes. */
 export function fromBase64(text: string, length?: number): Bytes {
   let binary: string;
   try {
@@ -20,13 +20,13 @@ export function fromBase64(text: string, length?: number): Bytes {
   } catch {
     throw new CryptoError("format");
   }
-  // atob boşluğu, eksik "=" işaretini ve sondaki fazla bitleri hoş görür.
+  // atob tolerates spaces, a missing "=" sign and extra bits at the end.
   const canonical = btoa(binary) === text;
   if (!canonical || binary.length !== (length ?? binary.length)) throw new CryptoError("format");
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-/** Kimlikler AAD'ye metin olarak girer; büyük harfli hali başka bir metin olurdu. */
+/** IDs go into the AAD as text; an uppercase form would be a different text. */
 export function isUuid(text: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(text);
 }

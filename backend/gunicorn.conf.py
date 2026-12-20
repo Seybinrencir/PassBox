@@ -1,7 +1,7 @@
 bind = "0.0.0.0:8000"
 workers = 2
 threads = 4
-# Canlılık dosyası belleğe yazılır; yavaş bir diskte worker'lar boşuna öldürülmez.
+# The heartbeat file is written to memory, so a slow disk does not get healthy workers killed.
 worker_tmp_dir = "/dev/shm"  # noqa: S108
-# Container'ı Docker yönetir, Gunicorn'un kendi yönetim soketi gerekmez.
+# Docker manages the container, Gunicorn's own control socket is not needed.
 control_socket_disable = True

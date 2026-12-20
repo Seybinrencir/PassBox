@@ -1,6 +1,6 @@
 #!/bin/sh
-# PassBox'a dışarıdan gelen bir istek gibi bağlanır. Sertifika alınamadıysa container sağlıksız
-# görünür; sorun docker compose ps çıktısından anlaşılır.
+# Connects to PassBox like a request from outside. If no certificate was obtained, the container
+# looks unhealthy, so the problem can be seen in the output of docker compose ps.
 if [ "$PASSBOX_TLS" = proxy ]; then
     set -- --connect-to "::127.0.0.1:8080" "http://$PASSBOX_HOST/"
 else

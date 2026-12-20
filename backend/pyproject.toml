@@ -35,13 +35,11 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["B", "C4", "DJ", "E", "F", "I", "PT", "RUF", "S", "SIM", "T20", "UP", "W"]
-# Türkçe yorum ve metinlerdeki harfler yazım hatası değildir.
-allowed-confusables = ["ı", "İ", "’"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/migrations/*.py" = ["E501", "RUF012"]
-# Django'nun Meta sınıfındaki listeler değiştirilmez.
+# The lists in Django's Meta classes are not modified.
 "**/models.py" = ["RUF012"]
-# prod ve dev, base'deki bütün ayarları devralır.
+# prod and dev inherit all settings of base.
 "config/settings/*.py" = ["F403", "F405"]
 "tests/*.py" = ["S101", "S105", "S106", "S603"]

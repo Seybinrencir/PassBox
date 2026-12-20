@@ -9,7 +9,7 @@ import {
   type KeyKind,
 } from "./primitives";
 
-/** VEK'in sunucuda duran şifreli kopyası, API'deki adlarıyla. */
+/** An encrypted copy of the VEK as the server stores it, with the names from the API. */
 export interface VaultKeyCopy {
   kind: KeyKind;
   version: number;
@@ -17,7 +17,7 @@ export interface VaultKeyCopy {
   wrapped_key: string;
 }
 
-/** Kilidi açık kasa. `key` dışa aktarılamaz: JavaScript onu kullanır ama baytlarını okuyamaz. */
+/** An unlocked vault. `key` cannot be exported: JavaScript can use it but not read its bytes. */
 export interface UnlockedVault {
   id: string;
   key: CryptoKey;
@@ -25,7 +25,7 @@ export interface UnlockedVault {
 
 const wrappedKeyLength = 48;
 
-/** Yeni bir kasa ve anahtarının iki şifreli kopyası. Kayıtta bir kez çağrılır. */
+/** A new vault and the two encrypted copies of its key. Called once, at registration. */
 export async function createVault(
   master: Kek,
   recovery: Kek,
@@ -39,7 +39,7 @@ export async function createVault(
   return { vault: await openVault(id, copies[0], master), copies };
 }
 
-/** Kasanın kilidini açar. Parola ya da Recovery Key yanlışsa `decrypt` hatası verir. */
+/** Unlocks the vault. Gives a `decrypt` error if the password or the Recovery Key is wrong. */
 export async function openVault(
   vaultId: string,
   copy: VaultKeyCopy,
@@ -48,7 +48,7 @@ export async function openVault(
   return { id: vaultId, key: await unwrap(vaultId, copy, kek, false) };
 }
 
-/** Parola ya da Recovery Key değişince VEK'in yeni anahtarla şifreli kopyasını verir. */
+/** Encrypts the VEK with the new key when the password or the Recovery Key changes. */
 export async function rewrapVaultKey(
   vaultId: string,
   copy: VaultKeyCopy,
@@ -83,7 +83,7 @@ async function unwrap(
   if (copy.version !== formatVersion) throw new CryptoError("version");
   if (!isUuid(vaultId)) throw new CryptoError("format");
   const wrapped = fromBase64(copy.wrapped_key, wrappedKeyLength);
-  // Tür sunucunun dediğinden değil, eldeki anahtardan alınır.
+  // The kind is taken from the key at hand, not from what the server says.
   const algorithm = aesGcm(fromBase64(copy.nonce, nonceLength), aad(vaultId, kek.kind));
   const usages: KeyUsage[] = ["encrypt", "decrypt"];
   try {

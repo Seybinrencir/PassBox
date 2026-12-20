@@ -1,5 +1,5 @@
-# Geliştirme için yalnızca bağımlılıklar. Django ve Vite bilgisayarda doğrudan çalışır, böylece
-# kod değişikliği anında görünür. Kurulum için bu dosya kullanılmaz.
+# Only the dependencies, for development. Django and Vite run directly on the computer, so a code
+# change shows up at once. This file is not used for an installation.
 name: passbox-dev
 
 services:
@@ -28,7 +28,7 @@ services:
       start_period: 30s
       start_interval: 1s
 
-  # Yollanan e-postaları yakalar: http://localhost:8025
+  # Catches the emails that are sent: http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.35
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]

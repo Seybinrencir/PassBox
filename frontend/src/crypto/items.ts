@@ -4,7 +4,7 @@ import type { UnlockedVault } from "./keys";
 import { aesGcm, formatVersion, nonceLength, randomBytes } from "./primitives";
 import { itemSchema, type Item } from "./schema";
 
-/** Sunucuda duran şifreli kayıt, API'deki adlarıyla. */
+/** An encrypted item as the server stores it, with the names from the API. */
 export interface EncryptedItem {
   id: string;
   version: number;
@@ -21,7 +21,7 @@ export function newItemId(): string {
   return crypto.randomUUID();
 }
 
-/** `revision`, kaydın yazılınca alacağı değerdir: yeni kayıtta 1, her değişiklikte bir fazlası. */
+/** `revision` is the value the item gets when written: 1 if new, one more with every change. */
 export async function encryptItem(
   vault: UnlockedVault,
   id: string,
@@ -71,7 +71,10 @@ function aad(vaultId: string, id: string, revision: number): string {
   return `passbox/item/v1/${vaultId}/${id}/${String(revision)}`;
 }
 
-/** Sunucu kaydın tam boyunu görmesin. JSON sondaki boşluğu yok sayar, çözerken silinmez. */
+/**
+ * Hides the exact size of the item from the server. JSON ignores the spaces at the end, so they are
+ * not removed when decrypting.
+ */
 function pad(json: Bytes): Bytes {
   const padded = new Uint8Array(Math.ceil(json.length / blockLength) * blockLength);
   padded.fill(0x20);

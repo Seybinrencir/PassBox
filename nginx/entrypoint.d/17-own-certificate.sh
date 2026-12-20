@@ -1,19 +1,19 @@
 #!/bin/sh
-# PASSBOX_TLS=own: PassBox'un kendi sertifika otoritesini (CA) kurar ve sunucu sertifikasını
-# onunla imzalar. CA'yı cihazına bir kez ekleyen kişi uyarı görmez; sunucu sertifikası
-# yenilenince de ekleme geçerli kalır.
+# PASSBOX_TLS=own: creates PassBox's own certificate authority (CA) and signs the server
+# certificate with it. Someone who adds the CA to their device once sees no warning, and that does
+# not change when the server certificate is renewed.
 set -eu
 [ "$PASSBOX_TLS" = own ] || exit 0
 
 umask 077
-# Adres değişirse yeni bir CA gerekir, eskisi klasöründe kalır.
+# A new address needs a new CA, the old one stays in its folder.
 dir="/var/lib/passbox/own/$PASSBOX_HOST"
 mkdir -p "$dir"
 cd "$dir"
 
-# CA yalnızca bu adres için geçerlidir. Anahtarı çalınsa bile, onu cihazına eklemiş kişiye başka
-# bir site taklit edilemez. İzin verilen tür dışındakiler de ayrıca kapatılır, çünkü listede
-# geçmeyen bir tür serbest sayılır.
+# The CA is valid only for this address. Even if its key is stolen, it cannot be used to imitate
+# another site to someone who added it to their device. The name types other than the permitted one
+# are closed separately, because a type that is not in the list counts as unrestricted.
 case "$PASSBOX_HOST" in
     *[!0-9.]*)
         name="DNS:$PASSBOX_HOST"
@@ -42,12 +42,13 @@ nameConstraints = critical, $limits
 CONFIG
     mv ca.crt.new ca.crt
     rm -f server.crt
-    echo "PassBox CA'sı üretildi."
+    echo "The PassBox CA was created."
 fi
 
-# 825 gün, Apple cihazlarının kabul ettiği en uzun süredir. Bir yıldan az kalınca yenilenir.
-# Konu alanı (-subj /) bilerek boştur: Windows, alan adı taşımayan sertifikada oradaki metni alan
-# adı sayar ve yukarıdaki kısıta uymadığı için geçerli IP sertifikasını da reddeder.
+# 825 days is the longest time that Apple devices accept. The certificate is renewed when less than
+# a year is left. The subject (-subj /) is empty on purpose: in a certificate without a domain name,
+# Windows takes the text there for one, and rejects even a valid IP certificate because that name
+# breaks the constraint above.
 if ! openssl x509 -in server.crt -noout -checkend 31536000 >/dev/null 2>&1; then
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 825 \
         -CA ca.crt -CAkey ca.key -subj / \
@@ -65,7 +66,7 @@ authorityKeyIdentifier = keyid
 subjectAltName = critical, $name
 CONFIG
     mv server.crt.new server.crt
-    echo "Sunucu sertifikası üretildi."
+    echo "The server certificate was created."
 fi
 
-echo "PassBox CA'sının parmak izi: $(openssl x509 -in ca.crt -noout -fingerprint -sha256 | cut -d= -f2)"
+echo "Fingerprint of the PassBox CA: $(openssl x509 -in ca.crt -noout -fingerprint -sha256 | cut -d= -f2)"

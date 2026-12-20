@@ -23,7 +23,7 @@ function copyOf(kind: "master" | "recovery"): VaultKeyCopy {
 }
 
 const copies = { master: copyOf("master"), recovery: copyOf("recovery") };
-const note: Item = { type: "note", name: "Not", folderId: null, favorite: false, text: "gizli" };
+const note: Item = { type: "note", name: "Note", folderId: null, favorite: false, text: "secret" };
 let master: Kek;
 let recovery: Kek;
 
@@ -33,8 +33,8 @@ beforeAll(async () => {
   ({ kek: recovery } = await readRecoveryKey(vectors.recovery_key.text));
 });
 
-describe("VEK kopyası açılmaz", () => {
-  it("yanlış parolayla", async () => {
+describe("a VEK copy does not open", () => {
+  it("with a wrong password", async () => {
     const settings = {
       kdf_salt: hexToBase64(vectors.master_password.kdf_salt),
       kdf_params: vectors.master_password.kdf_params,
@@ -45,20 +45,20 @@ describe("VEK kopyası açılmaz", () => {
     );
   });
 
-  it("öteki kopyanın anahtarıyla", async () => {
+  it("with the key of the other copy", async () => {
     await expect(openVault(vaultId, copies.recovery, master)).rejects.toThrow(
       new CryptoError("decrypt"),
     );
   });
 
-  it("doğru anahtar öteki türün anahtarı diye verilirse", async () => {
+  it("if the right key is given as a key of the other kind", async () => {
     const mislabeled: Kek = { kind: "recovery", key: master.key };
     await expect(openVault(vaultId, copies.master, mislabeled)).rejects.toThrow(
       new CryptoError("decrypt"),
     );
   });
 
-  it("başka bir kasanın kimliğiyle", async () => {
+  it("with the ID of another vault", async () => {
     await expect(openVault(crypto.randomUUID(), copies.master, master)).rejects.toThrow(
       new CryptoError("decrypt"),
     );
@@ -66,37 +66,37 @@ describe("VEK kopyası açılmaz", () => {
 
   it.each<[string, Partial<VaultKeyCopy>, CryptoError]>([
     [
-      "bir biti değişmişse",
+      "with one bit changed",
       { wrapped_key: flipBit(copies.master.wrapped_key) },
       new CryptoError("decrypt"),
     ],
-    ["nonce'u değişmişse", { nonce: flipBit(copies.master.nonce) }, new CryptoError("decrypt")],
-    ["sürümü tanınmıyorsa", { version: 2 }, new CryptoError("version")],
+    ["with a changed nonce", { nonce: flipBit(copies.master.nonce) }, new CryptoError("decrypt")],
+    ["with an unknown version", { version: 2 }, new CryptoError("version")],
     [
-      "kısaysa",
+      "if it is too short",
       { wrapped_key: hexToBase64(wrapped.master.wrapped_key.slice(2)) },
       new CryptoError("format"),
     ],
-    ["nonce'u 16 baytsa", { nonce: hexToBase64("00".repeat(16)) }, new CryptoError("format")],
+    ["with a 16-byte nonce", { nonce: hexToBase64("00".repeat(16)) }, new CryptoError("format")],
   ])("%s", async (_name, change, error) => {
     await expect(openVault(vaultId, { ...copies.master, ...change }, master)).rejects.toThrow(error);
   });
 
-  it("kasa kimliği büyük harfle yazılmışsa", async () => {
+  it("if the vault ID is written in uppercase", async () => {
     await expect(openVault(vaultId.toUpperCase(), copies.master, master)).rejects.toThrow(
       new CryptoError("format"),
     );
   });
 });
 
-it("VEK kopyaları belgedeki baytlarla aynıdır", async () => {
+it("the VEK copies are the same as the bytes in the document", async () => {
   nextNonce(wrapped.master.nonce);
   expect(await rewrapVaultKey(vaultId, copies.recovery, recovery, master)).toEqual(copies.master);
   nextNonce(wrapped.recovery.nonce);
   expect(await rewrapVaultKey(vaultId, copies.master, master, recovery)).toEqual(copies.recovery);
 });
 
-it("yeni kasayı iki kopyası da açar, VEK dışa aktarılamaz", async () => {
+it("both copies open a new vault, and the VEK cannot be exported", async () => {
   const { vault, copies: created } = await createVault(master, recovery);
   expect(created.map(({ kind }) => kind)).toEqual(["master", "recovery"]);
   expect(created[0].nonce).not.toBe(created[1].nonce);
@@ -112,15 +112,15 @@ it("yeni kasayı iki kopyası da açar, VEK dışa aktarılamaz", async () => {
   await expect(crypto.subtle.exportKey("raw", vault.key)).rejects.toThrow();
 });
 
-it("Master Password ve Recovery Key değişince eski kayıtlar açılır, eski anahtarlar açmaz", async () => {
+it("old items open after the Master Password and Recovery Key change, old keys do not", async () => {
   const settings = () => ({ ...newKdfSettings(), kdf_params: fastKdfParams });
-  const oldMaster = await deriveMasterKeys("eski parola 2026", settings());
+  const oldMaster = await deriveMasterKeys("old password 2026", settings());
   const oldRecovery = await createRecoveryKey();
   const { vault, copies: old } = await createVault(oldMaster.kek, oldRecovery.kek);
   const item = await encryptItem(vault, newItemId(), 1, note);
 
-  // Parola değişir, Recovery Key aynı kalır.
-  const newMaster = await deriveMasterKeys("yeni parola 2026", settings());
+  // The password changes, the Recovery Key stays the same.
+  const newMaster = await deriveMasterKeys("new password 2026", settings());
   const masterCopy = await rewrapVaultKey(vault.id, old[0], oldMaster.kek, newMaster.kek);
   const withPassword = await openVault(vault.id, masterCopy, newMaster.kek);
   expect(await decryptItem(withPassword, item)).toEqual(note);
@@ -130,7 +130,7 @@ it("Master Password ve Recovery Key değişince eski kayıtlar açılır, eski a
   const { kek: typed } = await readRecoveryKey(oldRecovery.text);
   expect(await decryptItem(await openVault(vault.id, old[1], typed), item)).toEqual(note);
 
-  // Kurtarma: kasa Recovery Key ile açılır ve yeni bir Recovery Key verilir.
+  // Recovery: the vault opens with the Recovery Key, and a new Recovery Key is issued.
   const newRecovery = await createRecoveryKey();
   const recoveryCopy = await rewrapVaultKey(vault.id, old[1], typed, newRecovery.kek);
   const withRecovery = await openVault(vault.id, recoveryCopy, newRecovery.kek);

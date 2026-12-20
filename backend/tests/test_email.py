@@ -26,15 +26,15 @@ def test_task_explains_a_missing_server(mailoutbox, settings):
 
 
 def test_command_rejects_an_invalid_address():
-    with patch(DELAY) as delay, pytest.raises(CommandError, match="adres-degil"):
-        call_command("send_test_email", "adres-degil")
+    with patch(DELAY) as delay, pytest.raises(CommandError, match="not-an-address"):
+        call_command("send_test_email", "not-an-address")
     delay.assert_not_called()
 
 
 @pytest.mark.parametrize(
     ("error", "message"),
     [
-        (OSError("bağlantı reddedildi"), "OSError: bağlantı reddedildi"),
+        (OSError("connection refused"), "OSError: connection refused"),
         (ResultTimeoutError(), "docker compose logs worker"),
     ],
     ids=["smtp", "worker"],

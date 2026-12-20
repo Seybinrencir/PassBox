@@ -4,14 +4,14 @@ import { expect, it, vi } from "vitest";
 import * as items from "../../crypto/items";
 import { checkEncryption } from "./encryptionCheck";
 
-it("kasayı baştan sona dener ve süreyi saniye olarak verir", async () => {
+it("tries the whole vault and returns the time in seconds", async () => {
   const seconds = await checkEncryption();
   expect(seconds).toBeGreaterThan(0.05);
   expect(seconds).toBeLessThan(60);
 });
 
-it("kayıt farklı çözülürse başarılı saymaz", async () => {
-  const other = { type: "folder", name: "Başka" } as const;
+it("does not count as working if the item decrypts differently", async () => {
+  const other = { type: "folder", name: "Other" } as const;
   vi.spyOn(items, "decryptItem").mockResolvedValue(other);
   await expect(checkEncryption()).rejects.toThrow();
 });

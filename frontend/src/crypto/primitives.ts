@@ -1,20 +1,20 @@
-/** docs/crypto.md'deki ortak yapı taşları. Modülün dışından çağrılmaz. */
+/** The shared building blocks of docs/crypto.md. Not called from outside the module. */
 import { toBase64, utf8, type Bytes } from "./encoding";
 
-/** Bu arayüzün yazdığı ve okuyabildiği biçim sürümü. */
+/** The format version that this interface writes and can read. */
 export const formatVersion = 1;
 export const nonceLength = 12;
 
 export type KeyKind = "master" | "recovery";
 
-/** VEK'in bir kopyasını şifreleyen anahtar. Türü AAD'ye girdiği için anahtarla birlikte taşınır. */
+/** The key that encrypts a copy of the VEK. It carries its kind because that is part of the AAD. */
 export interface Kek {
   kind: KeyKind;
   key: CryptoKey;
 }
 
 export interface DerivedKeys {
-  /** Sunucuya giden doğrulama anahtarı, base64. */
+  /** The authentication key that goes to the server, base64. */
   authKey: string;
   kek: Kek;
 }
@@ -31,7 +31,7 @@ export function hkdf(info: Bytes): HkdfParams {
   return { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info };
 }
 
-/** Gizli baytları dışa aktarılamayan bir HKDF kaynağına çevirir ve diziden siler. */
+/** Turns secret bytes into an HKDF source that cannot be exported and wipes them from the array. */
 export async function hkdfSource(secret: Bytes): Promise<CryptoKey> {
   try {
     return await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits", "deriveKey"]);
