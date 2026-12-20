@@ -29,7 +29,7 @@ function renderApp() {
   );
 }
 
-it("sunucu çalışıyorsa bunu gösterir", async () => {
+it("shows that the server is running", async () => {
   renderApp();
   expect(await screen.findByText("Çalışıyor")).toBeDefined();
   expect(screen.getByText("Şifreli")).toBeDefined();
@@ -37,9 +37,9 @@ it("sunucu çalışıyorsa bunu gösterir", async () => {
 });
 
 it.each([
-  ["yanıt gelmezse", () => fetchMock.mockRejectedValueOnce(new TypeError("ağ hatası"))],
-  ["sağlıksızsa", () => fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }))],
-])("sunucu %s hata gösterir, yeniden deneyince düzelir", async (_name, breakServer) => {
+  ["does not answer", () => fetchMock.mockRejectedValueOnce(new TypeError("network error"))],
+  ["is unhealthy", () => fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 }))],
+])("shows an error if the server %s, and recovers on retry", async (_name, breakServer) => {
   breakServer();
   renderApp();
   expect(await screen.findByText("Yanıt vermiyor")).toBeDefined();
@@ -47,7 +47,7 @@ it.each([
   expect(await screen.findByText("Çalışıyor")).toBeDefined();
 });
 
-it("HTTPS yoksa nedenini açıklar", async () => {
+it("explains the problem if there is no HTTPS", async () => {
   vi.stubGlobal("isSecureContext", false);
   renderApp();
   await screen.findByText("Çalışıyor");
@@ -55,20 +55,20 @@ it("HTTPS yoksa nedenini açıklar", async () => {
   expect(screen.getByText(/https:\/\/ ile aç/)).toBeDefined();
 });
 
-it("şifreleme bu cihazda çalışıyorsa kilit açma süresini gösterir", async () => {
+it("shows the unlock time if encryption works on this device", async () => {
   renderApp();
   expect(await screen.findByText("Bu cihazda çalışıyor")).toBeDefined();
   expect(screen.getByText(/^0,93/)).toBeDefined();
 });
 
-it("şifreleme bu cihazda çalışmıyorsa bunu gösterir", async () => {
-  vi.mocked(checkEncryption).mockRejectedValue(new Error("bellek yetmedi"));
+it("shows that encryption does not work on this device", async () => {
+  vi.mocked(checkEncryption).mockRejectedValue(new Error("out of memory"));
   renderApp();
   expect(await screen.findByText("Bu cihazda çalışmıyor")).toBeDefined();
   expect(screen.queryByText("Kilit açma süresi")).toBeNull();
 });
 
-it("seçilen dil bir sonraki açılışta da kalır", async () => {
+it("keeps the chosen language the next time it opens", async () => {
   renderApp();
   await screen.findByText("Çalışıyor");
   fireEvent.change(screen.getByRole("combobox", { name: "Dil" }), { target: { value: "en" } });

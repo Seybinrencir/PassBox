@@ -5,9 +5,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
-    // CSP yalnızca kendi dosyalarımıza izin verir, data: adresine gömülen dosya açılmaz.
+    // The CSP allows only our own files, a file embedded as a data: address would not load.
     assetsInlineLimit: 0,
-    // Kod zaten açık. Kaynak haritası, yayındaki arayüzü incelemeyi kolaylaştırır.
+    // The code is public anyway. Source maps make the published interface easier to inspect.
     sourcemap: true,
   },
   server: {

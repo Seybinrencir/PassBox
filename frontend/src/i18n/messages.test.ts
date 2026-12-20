@@ -7,7 +7,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("iki dilde de aynı metinler var ve hiçbiri boş değil", () => {
+it("both languages have the same texts and none is empty", () => {
   expect(Object.keys(en)).toEqual(Object.keys(tr));
   for (const text of [...Object.values(en), ...Object.values(tr)]) expect(text.trim()).not.toBe("");
 });
@@ -18,7 +18,7 @@ it.each([
   [["de"], null, "en"],
   [["tr"], "en", "en"],
   [["tr"], "toString", "tr"],
-])("tarayıcı %j, kayıtlı seçim %s ise dil %s olur", (browser, saved, expected) => {
+])("browser languages %j and saved choice %s give language %s", (browser, saved, expected) => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(browser);
   if (saved) localStorage.setItem("passbox.language", saved);
   expect(initialLanguage()).toBe(expected);

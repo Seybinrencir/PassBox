@@ -3,7 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
-const webCryptoMessage = "Web Crypto yalnızca src/crypto içinde çağrılır.";
+const webCryptoMessage = "Web Crypto is called only in src/crypto.";
 
 export default defineConfig([
   globalIgnores(["dist"]),
@@ -19,7 +19,7 @@ export default defineConfig([
     },
   },
   {
-    // Şifreleme kodu tek klasörde kalır ki tamamı incelenebilsin.
+    // Encryption code stays in a single folder, so that all of it can be reviewed.
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/crypto/**"],
     rules: {
@@ -34,7 +34,7 @@ export default defineConfig([
       ],
       "no-restricted-imports": [
         "error",
-        { name: "hash-wasm", message: "hash-wasm yalnızca src/crypto içinde kullanılır." },
+        { name: "hash-wasm", message: "hash-wasm is used only in src/crypto." },
       ],
     },
   },

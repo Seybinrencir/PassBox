@@ -5,7 +5,7 @@ import { I18nProvider } from "./i18n/I18nProvider";
 import "./index.css";
 
 const root = document.getElementById("root");
-if (!root) throw new Error("index.html içinde #root yok.");
+if (!root) throw new Error("There is no #root in index.html.");
 
 createRoot(root).render(
   <StrictMode>

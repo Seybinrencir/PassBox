@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* light-dark(), sistemin açık ya da koyu temasına göre değeri kendisi seçer. */
+/* light-dark() picks the value itself, by the light or dark theme of the system. */
 @theme {
   --color-page: light-dark(#f7f8f8, #101514);
   --color-surface: light-dark(#ffffff, #18201e);

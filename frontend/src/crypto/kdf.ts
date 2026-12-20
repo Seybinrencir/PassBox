@@ -3,7 +3,7 @@ import { CryptoError } from "./error";
 import { randomBytes, type DerivedKeys } from "./primitives";
 import { kdfParamsSchema, type KdfParams } from "./schema";
 
-/** Kullanıcının salt'ı ve KDF ayarı, API'deki adlarıyla. */
+/** The salt and the KDF settings of a user, with the names from the API. */
 export interface KdfSettings {
   kdf_salt: string;
   kdf_params: KdfParams;
@@ -15,12 +15,12 @@ export interface KdfRequest {
   params: KdfParams;
 }
 
-/** Türetme başarısızsa null. */
+/** null if the derivation failed. */
 export type KdfResponse = DerivedKeys | null;
 
 const saltLength = 16;
 
-/** Yeni bir Master Password seçilince kullanılacak ayar. */
+/** The settings for a newly chosen Master Password. */
 export function newKdfSettings(): KdfSettings {
   return {
     kdf_salt: toBase64(randomBytes(saltLength)),
@@ -28,7 +28,7 @@ export function newKdfSettings(): KdfSettings {
   };
 }
 
-/** Master Password'den giriş anahtarını ve KEK'i türetir. */
+/** Derives the login key and the KEK from the Master Password. */
 export async function deriveMasterKeys(
   password: string,
   settings: KdfSettings,
@@ -46,8 +46,9 @@ export async function deriveMasterKeys(
 }
 
 /**
- * Argon2id saniyeler sürebilir, ayrı bir Worker'da sayfayı dondurmaz. Worker her türetmeden sonra
- * kapatılır; Argon2id'nin belleği ve oradaki parola kalıntıları da onunla birlikte bırakılır.
+ * Argon2id can take seconds, and in a separate Worker it does not freeze the page. The Worker is
+ * closed after every derivation, which also releases Argon2id's memory and the traces of the
+ * password in it.
  */
 async function runInWorker(request: KdfRequest): Promise<KdfResponse> {
   const worker = new Worker(new URL("./kdf.worker.ts", import.meta.url), { type: "module" });

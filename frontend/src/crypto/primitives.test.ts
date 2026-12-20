@@ -6,7 +6,7 @@ import { fromHex } from "./testing";
 const sequence = (start: number, length: number) =>
   Uint8Array.from({ length }, (_, index) => start + index);
 
-// RFC 5869, ek A'nın SHA-256 örnekleri. PassBox salt kullanmaz, ilk ikisinde örneğinki eklenir.
+// The SHA-256 examples of RFC 5869, appendix A. PassBox uses no salt, the first two add theirs.
 it.each([
   {
     name: "A.1",
@@ -29,7 +29,7 @@ it.each([
     info: new Uint8Array(),
     expected: "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8",
   },
-])("HKDF, RFC 5869 örneği $name ile aynı sonucu verir", async ({ secret, salt, info, expected }) => {
+])("HKDF matches RFC 5869 example $name", async ({ secret, salt, info, expected }) => {
   const algorithm = { ...hkdf(info), ...(salt && { salt }) };
   const output = fromHex(expected);
   const source = await hkdfSource(secret);
@@ -37,7 +37,7 @@ it.each([
   expect(new Uint8Array(bits)).toEqual(output);
 });
 
-it("gizli baytları içe aktardıktan sonra siler", async () => {
+it("wipes the secret bytes after importing them", async () => {
   const secret = new Uint8Array(32).fill(7);
   const source = await hkdfSource(secret);
   expect(secret).toEqual(new Uint8Array(32));

@@ -1,23 +1,23 @@
 export type CryptoErrorCode =
-  /** Sunucunun verdiği KDF ayarı ya da salt kabul edilmiyor. */
+  /** The KDF settings from the server are not accepted. */
   | "kdf_settings"
-  /** Argon2id çalışamadı: bellek yetmedi ya da sunucu güncellendi ve Worker dosyası artık yok. */
+  /** Argon2id could not run: out of memory, or a server update has removed the Worker file. */
   | "kdf_failed"
-  /** Veri bu arayüzün tanımadığı bir sürümde. Sayfayı yenilemek yeni arayüzü getirir. */
+  /** The data has a version this interface does not know. Reloading the page brings the new one. */
   | "version"
-  /** Veri docs/crypto.md'deki biçime uymuyor. */
+  /** The data does not follow the format in docs/crypto.md. */
   | "format"
-  /** Parola yanlış ya da veri değişmiş; GCM ikisini ayırt edemez. */
+  /** The password is wrong or the data was modified; GCM cannot tell the two apart. */
   | "decrypt"
-  /** Kayıt 64 KB sınırını aşıyor. */
+  /** The item is over the 64 KB limit. */
   | "item_too_large"
   | "recovery_key_length"
   | "recovery_key_character"
   | "recovery_key_typo";
 
 /**
- * Arayüz metni koda göre seçer. Asıl hata `cause` olarak eklenmez: JSON.parse ve Zod hataları
- * çözülmüş kaydın bir parçasını içerebilir.
+ * The interface picks the text by the code. The original error is not attached as `cause`:
+ * JSON.parse and Zod errors can contain a part of the decrypted item.
  */
 export class CryptoError extends Error {
   readonly code: CryptoErrorCode;

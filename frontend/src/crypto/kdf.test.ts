@@ -12,20 +12,20 @@ const settings: KdfSettings = {
   kdf_params: expected.kdf_params,
 };
 
-describe("sunucunun verdiği ayar", () => {
+describe("settings from the server", () => {
   it.each<[string, object]>([
-    ["19 MiB'ın altında bellek", { ...expected.kdf_params, memory_kib: 19 * 1024 - 1 }],
-    ["256 MiB'ın üstünde bellek", { ...expected.kdf_params, memory_kib: 256 * 1024 + 1 }],
-    ["tek tur", { ...expected.kdf_params, iterations: 1 }],
-    ["10'dan çok tur", { ...expected.kdf_params, iterations: 11 }],
-    ["kesirli tur", { ...expected.kdf_params, iterations: 2.5 }],
-    ["metin olarak yazılmış tur", { ...expected.kdf_params, iterations: "3" }],
-    ["sıfır paralellik", { ...expected.kdf_params, parallelism: 0 }],
-    ["4'ten çok paralellik", { ...expected.kdf_params, parallelism: 5 }],
-    ["başka bir algoritma", { ...expected.kdf_params, algorithm: "pbkdf2" }],
-    ["eksik alan", { ...expected.kdf_params, parallelism: undefined }],
-    ["fazladan alan", { ...expected.kdf_params, secret: "" }],
-  ])("%s ise reddedilir ve türetme başlamaz", async (_name, kdf_params) => {
+    ["less than 19 MiB of memory", { ...expected.kdf_params, memory_kib: 19 * 1024 - 1 }],
+    ["more than 256 MiB of memory", { ...expected.kdf_params, memory_kib: 256 * 1024 + 1 }],
+    ["a single pass", { ...expected.kdf_params, iterations: 1 }],
+    ["more than 10 passes", { ...expected.kdf_params, iterations: 11 }],
+    ["a fractional number of passes", { ...expected.kdf_params, iterations: 2.5 }],
+    ["a number of passes written as text", { ...expected.kdf_params, iterations: "3" }],
+    ["zero parallelism", { ...expected.kdf_params, parallelism: 0 }],
+    ["a parallelism above 4", { ...expected.kdf_params, parallelism: 5 }],
+    ["another algorithm", { ...expected.kdf_params, algorithm: "pbkdf2" }],
+    ["a missing field", { ...expected.kdf_params, parallelism: undefined }],
+    ["an extra field", { ...expected.kdf_params, secret: "" }],
+  ])("with %s are rejected and the derivation does not start", async (_name, kdf_params) => {
     const start = vi.spyOn(globalThis, "Worker");
     const weakened = { ...settings, kdf_params: kdf_params as KdfParams };
     await expect(deriveMasterKeys(expected.nfc, weakened)).rejects.toThrow(
@@ -35,10 +35,10 @@ describe("sunucunun verdiği ayar", () => {
   });
 
   it.each([
-    ["15 baytlık", hexToBase64(expected.kdf_salt.slice(2))],
-    ["17 baytlık", hexToBase64(`${expected.kdf_salt}00`)],
-    ["dolgusu eksik", settings.kdf_salt.replace(/=+$/, "")],
-  ])("%s salt taşıyorsa reddedilir ve türetme başlamaz", async (_name, kdf_salt) => {
+    ["a 15-byte", hexToBase64(expected.kdf_salt.slice(2))],
+    ["a 17-byte", hexToBase64(`${expected.kdf_salt}00`)],
+    ["an unpadded", settings.kdf_salt.replace(/=+$/, "")],
+  ])("with %s salt are rejected and the derivation does not start", async (_name, kdf_salt) => {
     const start = vi.spyOn(globalThis, "Worker");
     await expect(deriveMasterKeys(expected.nfc, { ...settings, kdf_salt })).rejects.toThrow(
       new CryptoError("format"),
@@ -59,10 +59,10 @@ describe("Worker", () => {
   }
 
   it.each<[string, (worker: BrokenWorker) => void]>([
-    ["yüklenemezse", (worker) => worker.onerror?.()],
-    ["yanıtı okunamazsa", (worker) => worker.onmessageerror?.()],
-    ["Argon2id'yi çalıştıramazsa", (worker) => worker.onmessage?.({ data: null })],
-  ])("%s hata verilir ve kapatılır", async (_name, fail) => {
+    ["cannot be loaded", (worker) => worker.onerror?.()],
+    ["gives an unreadable answer", (worker) => worker.onmessageerror?.()],
+    ["cannot run Argon2id", (worker) => worker.onmessage?.({ data: null })],
+  ])("is closed and gives an error if it %s", async (_name, fail) => {
     BrokenWorker.terminated = 0;
     vi.stubGlobal(
       "Worker",
@@ -78,41 +78,41 @@ describe("Worker", () => {
     expect(BrokenWorker.terminated).toBe(1);
   });
 
-  it("her türetme için açılır ve iş bitince kapatılır", async () => {
+  it("is opened for every derivation and closed when the work is done", async () => {
     const start = vi.spyOn(globalThis, "Worker");
     const terminate = vi.spyOn(Worker.prototype, "terminate");
-    await deriveMasterKeys("deneme parolası", { ...settings, kdf_params: fastKdfParams });
+    await deriveMasterKeys("test password", { ...settings, kdf_params: fastKdfParams });
     expect(start).toHaveBeenCalledOnce();
     expect(terminate).toHaveBeenCalledOnce();
   });
 });
 
 it.each([
-  ["birleşik", expected.nfc],
-  ["ayrık", expected.nfd],
-])("%s yazılmış Türkçe parola argon2-cffi'nin verdiği anahtarı verir", async (_name, password) => {
+  ["composed", expected.nfc],
+  ["decomposed", expected.nfd],
+])("a Turkish password in %s form gives the same key as argon2-cffi", async (_name, password) => {
   const { authKey } = await deriveMasterKeys(password, settings);
   expect(authKey).toBe(hexToBase64(expected.auth_key));
 });
 
-it("parolanın harf boyutu ve kenar boşlukları sonucu değiştirir", async () => {
+it("the case and the outer spaces of the password change the result", async () => {
   const fast = { ...settings, kdf_params: fastKdfParams };
-  const passwords = ["deneme parolası", "Deneme parolası", " deneme parolası", "deneme parolası "];
+  const passwords = ["test password", "Test password", " test password", "test password "];
   const keys = new Set<string>();
-  // Sırayla, çünkü @vitest/web-worker aynı anda yüklenen iki Worker'dan birini çalıştırmaz.
+  // One by one, because @vitest/web-worker runs only one of two Workers that load at the same time.
   for (const password of passwords) keys.add((await deriveMasterKeys(password, fast)).authKey);
   expect(keys.size).toBe(passwords.length);
 });
 
-it("KEK dışa aktarılamaz ve yalnızca VEK kopyalarını şifreler", async () => {
+it("the KEK cannot be exported and encrypts only VEK copies", async () => {
   const fast = { ...settings, kdf_params: fastKdfParams };
-  const { kek } = await deriveMasterKeys("deneme parolası", fast);
+  const { kek } = await deriveMasterKeys("test password", fast);
   expect(kek.kind).toBe("master");
   expect(kek.key.usages).toEqual(["wrapKey", "unwrapKey"]);
   await expect(crypto.subtle.exportKey("raw", kek.key)).rejects.toThrow();
 });
 
-it("yeni ayar belgedeki varsayılandır, salt her seferinde değişir", () => {
+it("new settings are the default from the document, with a new salt every time", () => {
   const [first, second] = [newKdfSettings(), newKdfSettings()];
   expect(first.kdf_params).toEqual(expected.kdf_params);
   expect(atob(first.kdf_salt)).toHaveLength(16);
