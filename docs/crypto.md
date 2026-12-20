@@ -42,6 +42,13 @@ hash-wasm şeritleri sırayla hesaplar; paralellik 4 ile 1 tarayıcıda aynı s�
 
 Argon2id, her türetme için açılıp sonra kapatılan bir Web Worker'da çalışır. Worker ana anahtarı dışarı vermez: ondan türettiği giriş anahtarını ve dışa aktarılamayan KEK'i döndürür. Kapanınca Argon2id'nin kullandığı bellek de bırakılır.
 
+Varsayılan ayarın süresi, Worker'ın açılması dahil. Durum sayfası bu süreyi her cihazda gösterir.
+
+| Cihaz | Tarayıcı | Süre |
+| --- | --- | --- |
+| Dizüstü, Intel i5-1235U | Chromium 161 | 0,54 sn |
+| Telefon | | henüz ölçülmedi |
+
 ## Türetilen anahtarlar
 
 HKDF-SHA256 (RFC 5869) kullanılır. Salt boştur, `info` etiketin kendisidir.
