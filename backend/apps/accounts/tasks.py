@@ -26,12 +26,12 @@ def send_registration_email(registration_id: str) -> None:
         message = (
             "Someone tried to register on PassBox with this address, but it already has an "
             "account. If it was you, log in with your existing Master Password:\n\n"
-            f"{settings.PASSBOX_URL}/login\n\n"
+            f"{settings.PASSBOX_URL}\n\n"
             "If it was not you, you do not have to do anything.\n\n"
             "---\n\n"
             "Biri bu adresle PassBox'a kaydolmayı denedi, ama adresin zaten bir hesabı var. Bunu "
             "sen yaptıysan mevcut ana parolanla giriş yap:\n\n"
-            f"{settings.PASSBOX_URL}/login\n\n"
+            f"{settings.PASSBOX_URL}\n\n"
             "Sen yapmadıysan bir şey yapman gerekmiyor."
         )
     else:

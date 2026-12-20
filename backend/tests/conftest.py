@@ -9,7 +9,6 @@ from django.test import Client
 
 from apps.accounts.models import Invite, User
 from apps.accounts.registration import create_account, hash_keys
-from config.celery import app as celery_app
 
 
 def random_base64(length: int) -> str:
@@ -93,9 +92,5 @@ def with_email(without_email, settings) -> None:
 
 
 @pytest.fixture(autouse=True)
-def isolate_redis():
-    """Lockouts live in the cache, and tasks run at once instead of waiting for a worker."""
+def without_lockouts() -> None:
     cache.clear()
-    celery_app.conf.update(task_always_eager=True, task_eager_propagates=True)
-    yield
-    celery_app.conf.update(task_always_eager=False, task_eager_propagates=False)

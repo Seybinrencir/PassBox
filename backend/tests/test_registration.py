@@ -180,7 +180,7 @@ class TestWithEmail:
         assert again.json() == {"code": "code_expired"}
         assert browser.post("auth/register/", request).json() == {"code": "invite_invalid"}
 
-    def test_a_registered_address_cannot_be_told_apart(self, mailoutbox):
+    def test_a_registered_address_cannot_be_told_apart(self, mailoutbox, settings):
         def attempt(request: dict) -> list:
             browser, seen = Browser(), []
             token = {"invite": request["invite"]}
@@ -219,7 +219,7 @@ class TestWithEmail:
         # Only the owner of the address learns it, and the email carries no code.
         assert [mail.to for mail in mailoutbox] == [[EMAIL]] * 2
         assert "already has an account" in mailoutbox[0].body
-        assert "/login" in mailoutbox[0].body
+        assert settings.PASSBOX_URL in mailoutbox[0].body
         assert not re.search(r"\d{4} \d{4}", mailoutbox[0].body)
 
     @pytest.mark.parametrize("request_body", [request_for, registered_after_the_invite])
