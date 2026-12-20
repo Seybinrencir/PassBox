@@ -127,7 +127,8 @@ PassBox/
 │   └── pyproject.toml
 ├── frontend/
 │   ├── src/crypto/             the only place that calls Web Crypto
-│   ├── src/features/           auth, vault, security, admin
+│   ├── src/features/           auth, vault, security, admin, status
+│   ├── src/components/         form parts that several screens use
 │   ├── src/i18n/               tr.json, en.json
 │   ├── src/api/
 │   └── e2e/
@@ -467,7 +468,10 @@ Development (Django runs on 8010; 8000 is often used by other projects):
 docker compose -f docker-compose.dev.yml up -d --wait
 cd backend && uv sync && uv run python manage.py migrate && uv run python manage.py runserver 8010
 cd frontend && npm ci && npm run dev
+cd frontend && npx playwright install chromium && npm run e2e -- --project=chromium
 ```
+
+The last line runs the browser tests (`frontend/e2e`) against the development servers. They start the servers themselves if needed.
 
 Checks, all of them must pass before a commit:
 
@@ -477,7 +481,7 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 python scripts/smoke_test.py
 ```
 
-`smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode and removes everything it installed.
+`smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode, runs the browser tests with and without email, and removes everything it installed.
 
 ## Code rules
 

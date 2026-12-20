@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Installs PassBox with real containers and runs the exit tests of the infrastructure.
+"""Installs PassBox with real containers, then tests the infrastructure and the interface.
 
 Pebble replaces Let's Encrypt and Mailpit replaces the SMTP server. The test uses its own project
 name, free ports and a temporary folder; it does not touch an existing PassBox installation.
 
     python scripts/smoke_test.py          runs the tests, then removes everything it installed
     python scripts/smoke_test.py --keep   leaves it running for a closer look
+
+The browser tests (frontend/e2e) need npm ci and npx playwright install chromium in frontend/.
+They use Chromium; --browser firefox or --browser webkit picks another one and can be repeated.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import urllib.request
 from collections.abc import Callable
@@ -51,9 +55,11 @@ SECURITY_HEADERS = {
 DAY = 24 * 60 * 60
 
 
-def run(*command: str, env: dict | None = None, check: bool = True) -> subprocess.CompletedProcess:
+def run(
+    *command: str, env: dict | None = None, check: bool = True, cwd: Path = ROOT
+) -> subprocess.CompletedProcess:
     result = subprocess.run(
-        command, cwd=ROOT, env=env, capture_output=True, encoding="utf-8", errors="replace"
+        command, cwd=cwd, env=env, capture_output=True, encoding="utf-8", errors="replace"
     )
     if check and result.returncode != 0:
         raise RuntimeError(f"{' '.join(command)}\n{result.stdout}\n{result.stderr}")
@@ -100,8 +106,9 @@ class Response:
 
 
 class Stack:
-    def __init__(self, workdir: Path) -> None:
+    def __init__(self, workdir: Path, browsers: list[str]) -> None:
         self.workdir = workdir
+        self.browsers = browsers
         self.files = ["docker-compose.yml", "docker-compose.test.yml"]
         self.https_port = free_port()
         self.proxy_port = free_port()
@@ -152,6 +159,11 @@ class Stack:
 
     def up(self, *args: str) -> None:
         self.compose("up", "-d", "--wait", "--wait-timeout", "240", *args)
+
+    def trust_own_ca(self) -> None:
+        ca = self.execute("nginx", "cat", f"/var/lib/passbox/own/{self.host}/ca.crt")
+        assert ca.returncode == 0, ca.stderr
+        self.cafile.write_text(ca.stdout, encoding="ascii")
 
     def execute(self, service: str, *command: str) -> subprocess.CompletedProcess:
         return self.compose("exec", "-T", service, *command, check=False)
@@ -220,9 +232,7 @@ class Stack:
 
 def install_with_own_certificate(stack: Stack) -> None:
     stack.up("--build")
-    ca = stack.execute("nginx", "cat", f"/var/lib/passbox/own/{IP}/ca.crt")
-    assert ca.returncode == 0, ca.stderr
-    stack.cafile.write_text(ca.stdout, encoding="ascii")
+    stack.trust_own_ca()
 
 
 def recreate_nginx(stack: Stack) -> None:
@@ -256,7 +266,20 @@ def move_behind_a_proxy(stack: Stack) -> None:
     stack.up("--no-deps", "nginx")
 
 
-# Checks; their name is the first line of the docstring
+def move_to_localhost(stack: Stack) -> None:
+    """The only address of the test that a browser on this computer can reach."""
+    stack.files.remove("docker-compose.proxy.yml")
+    stack.env |= {"PASSBOX_HOST": "localhost", "PASSBOX_TLS": "own"}
+    stack.up()
+    stack.trust_own_ca()
+
+
+def turn_email_off(stack: Stack) -> None:
+    stack.env["EMAIL_HOST"] = ""
+    stack.up()
+
+
+# Checks; their name is the first line of the docstring. A text that they return is shown too.
 
 
 def all_services_are_healthy(stack: Stack) -> None:
@@ -535,12 +558,31 @@ def proxy_mode_locks_out_only_one_address(stack: Stack) -> None:
     assert answers == [400] * 4 + [429] * 2 + [400], answers
 
 
+def interface_works_in_a_browser(stack: Stack) -> str:
+    """registration, login and the vault work in a browser"""
+    frontend = ROOT / "frontend"
+    playwright = frontend / "node_modules" / "@playwright" / "test" / "cli.js"
+    assert playwright.is_file(), "the browser tests need npm ci in frontend/"
+    mailpit = ""
+    if stack.env["EMAIL_HOST"]:
+        mailpit = f"http://127.0.0.1:{stack.published('mailpit', 8025)}"
+    web = stack.containers()["web"]["Name"]
+    env = os.environ | {
+        "PASSBOX_URL": stack.url,
+        "PASSBOX_MANAGE": json.dumps(["docker", "exec", web, "python", "manage.py"]),
+        "PASSBOX_MAILPIT": mailpit,
+    }
+    projects = [f"--project={browser}" for browser in stack.browsers]
+    command = ("node", str(playwright), "test", "-c", "e2e", *projects)
+    return run(*command, env=env, cwd=frontend).stdout
+
+
 def lifetime(certificate: dict) -> float:
     start, end = (ssl.cert_time_to_seconds(certificate[key]) for key in ("notBefore", "notAfter"))
     return end - start
 
 
-Step = Callable[[Stack], None]
+Step = Callable[[Stack], str | None]
 # The installations are entered one by one. Checks change nothing, so they run at the same time.
 STAGES: list[tuple[str, Step, list[Step]]] = [
     (
@@ -606,6 +648,8 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             proxy_mode_locks_out_only_one_address,
         ],
     ),
+    ("localhost, with email", move_to_localhost, [interface_works_in_a_browser]),
+    ("localhost, without email", turn_email_off, [interface_works_in_a_browser]),
 ]
 
 
@@ -621,24 +665,28 @@ def run_stages(stack: Stack) -> tuple[int, list[str]]:
         for check, result in results:
             name = (check.__doc__ or check.__name__).splitlines()[0]
             try:
-                result.result()
+                details = result.result()
             except expected as error:
                 failed.append(f"{title}: {name}")
                 print(f"  FAILED  {name}\n          {type(error).__name__}: {error}")
             else:
                 passed += 1
                 print(f"  PASSED  {name}")
+                if details:
+                    print(textwrap.indent(details.strip("\n"), " " * 10))
     return passed, failed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="PassBox stack test")
     parser.add_argument("--keep", action="store_true", help="do not remove the stack at the end")
-    keep = parser.parse_args().keep
+    browsers = ("chromium", "firefox", "webkit")
+    parser.add_argument("--browser", action="append", choices=browsers, help="can be repeated")
+    options = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
     workdir = Path(tempfile.mkdtemp(prefix="passbox-smoke-"))
-    stack = Stack(workdir)
+    stack = Stack(workdir, options.browser or ["chromium"])
     passed, failed = 0, []
     try:
         stack.prepare()
@@ -650,7 +698,7 @@ def main() -> int:
         if failed:
             print(stack.compose("ps", "--all", check=False).stdout)
             print(stack.compose("logs", "--tail", "40", check=False).stdout)
-        if keep:
+        if options.keep:
             print(f"\nLeft running: {stack.url}, project {PROJECT}, files {workdir}")
         else:
             stack.compose("down", "--volumes", "--remove-orphans", check=False)

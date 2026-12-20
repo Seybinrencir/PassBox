@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 const webCryptoMessage = "Web Crypto is called only in src/crypto.";
 
 export default defineConfig([
-  globalIgnores(["dist"]),
+  globalIgnores(["dist", "test-results"]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [
