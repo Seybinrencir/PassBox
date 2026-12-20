@@ -1,4 +1,4 @@
-"""Bütün ortamlarda ortak ayarlar."""
+"""Settings shared by all environments."""
 
 from config.env import choice, env
 
@@ -47,12 +47,12 @@ CACHES = {
 }
 
 AUTH_USER_MODEL = "accounts.User"
-# Sunucu Master Password'ü hiç görmez, gücünü de denetleyemez. Denetim tarayıcıdadır.
+# The server never sees the Master Password, so its strength can only be checked in the browser.
 AUTH_PASSWORD_VALIDATORS = []
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
-    # Yeni bir endpoint, herkese açık olduğu ayrıca yazılmadıkça kapalıdır.
+    # A new endpoint is closed unless it is explicitly declared public.
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -64,7 +64,7 @@ USE_TZ = True
 EMAIL_HOST = env("EMAIL_HOST", "")
 EMAIL_PORT = int(env("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
-# Yanlış yazılmış bir değer e-postayı şifresiz yollamasın diye yalnızca bu üçü kabul edilir.
+# Only these three are accepted, so that a misspelled value does not send email unencrypted.
 EMAIL_SECURITY = choice("EMAIL_SECURITY", "starttls", ("starttls", "tls", "none"))
 EMAIL_USE_TLS = EMAIL_SECURITY == "starttls"
 EMAIL_USE_SSL = EMAIL_SECURITY == "tls"
@@ -74,7 +74,7 @@ DEFAULT_FROM_EMAIL = env("EMAIL_FROM", "PassBox <passbox@localhost>")
 CELERY_BROKER_URL = f"{REDIS_URL}/0"
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_RESULT_BACKEND = f"{REDIS_URL}/0"
-# Sonucu beklenen görev bunu kendisi açar.
+# A task whose result is awaited turns this off for itself.
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_RESULT_EXPIRES = 300
 CELERY_TASK_TIME_LIMIT = 120
@@ -88,6 +88,6 @@ LOGGING = {
     "formatters": {"line": {"format": "{asctime} {levelname} {name} {message}", "style": "{"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "line"}},
     "root": {"handlers": ["console"], "level": "INFO"},
-    # Django'nun varsayılanı, DEBUG kapalıyken hataları konsola değil e-postaya yollar.
+    # With DEBUG off, Django by default sends errors to an email address instead of the console.
     "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
 }

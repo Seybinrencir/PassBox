@@ -1,4 +1,4 @@
-# shared_task'ların bu uygulamaya bağlanması için Celery, Django ile birlikte yüklenir.
+# Celery is loaded together with Django so that the shared tasks are bound to this app.
 from .celery import app as celery_app
 
 __all__ = ["celery_app"]

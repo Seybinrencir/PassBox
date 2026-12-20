@@ -10,11 +10,11 @@ pytestmark = pytest.mark.django_db
 
 
 def test_logs_in_with_email_and_has_no_username():
-    user = User.objects.create_user("ayse@example.com", "giris-anahtari")
+    user = User.objects.create_user("ayse@example.com", "login-key")
     assert User.USERNAME_FIELD == "email"
     assert not hasattr(user, "username")
     assert isinstance(user.pk, uuid.UUID)
-    assert user.check_password("giris-anahtari")
+    assert user.check_password("login-key")
     assert not user.is_staff
 
 
@@ -32,12 +32,12 @@ def test_database_rejects_uppercase_even_without_save():
 
 
 def test_email_is_required():
-    with pytest.raises(ValueError, match="E-posta"):
+    with pytest.raises(ValueError, match="email is required"):
         User.objects.create_user("")
 
 
 def test_createsuperuser_cannot_create_an_account():
-    # Komut Master Password'ü düz haliyle sunucuya verirdi.
+    # The command would give the server the plain Master Password.
     with pytest.raises((AttributeError, CommandError)):
         call_command("createsuperuser", email="admin@example.com", interactive=False)
     assert not User.objects.exists()

@@ -1,6 +1,6 @@
-"""Ayarları ortam değişkenlerinden, gizli değerleri Docker secrets dosyalarından okur.
+"""Reads settings from environment variables and secret values from Docker secrets files.
 
-Eksik ya da hatalı bir değer uygulamanın açılışını durdurur; yanlış ayarla sessizce çalışmaz.
+A missing or wrong value stops the app from starting; it does not run silently with a wrong setting.
 """
 
 import os
@@ -10,17 +10,17 @@ from django.core.exceptions import ImproperlyConfigured
 
 
 def env(name: str, default: str | None = None) -> str:
-    # Compose, .env içinde boş bırakılan değişkeni boş metin olarak yollar.
+    # Compose passes a variable that is left empty in .env as an empty string.
     value = os.environ.get(name, "").strip() or default
     if value is None:
-        raise ImproperlyConfigured(f"{name} tanımlı değil, .env dosyasına bak.")
+        raise ImproperlyConfigured(f"{name} is not set, check the .env file.")
     return value
 
 
 def choice(name: str, default: str, allowed: tuple[str, ...]) -> str:
     value = env(name, default)
     if value not in allowed:
-        raise ImproperlyConfigured(f"{name} şunlardan biri olmalı: {', '.join(allowed)}.")
+        raise ImproperlyConfigured(f"{name} must be one of these: {', '.join(allowed)}.")
     return value
 
 
@@ -29,6 +29,6 @@ def secret(name: str, *, required: bool = True) -> str:
     value = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
     if required and not value:
         raise ImproperlyConfigured(
-            f"{name} gizli değeri yok ya da boş, onu scripts/setup.sh üretir."
+            f"The secret {name} is missing or empty, scripts/setup.sh creates it."
         )
     return value

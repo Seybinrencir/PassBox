@@ -12,22 +12,22 @@ app.autodiscover_tasks()
 
 
 def report_alive_to(path: Path) -> None:
-    """worker ve beat çalıştıkça dosyanın tarihini yeniler.
+    """Updates the file's timestamp while worker and beat are running.
 
-    İkisinin de sorgulanacak bir portu yok. docker-compose.yml içindeki healthcheck dosyanın
-    yaşına bakar; her denetimde ayrı bir Python başlatmaktan çok daha ucuzdur.
+    Neither of them has a port to query. The health check in docker-compose.yml looks at the age
+    of the file, which is much cheaper than starting another Python for every check.
     """
 
     def touch(**_kwargs) -> None:
         path.touch()
 
-    # worker, Redis'e bağlı olduğu sürece bu sinyali birkaç saniyede bir yollar.
+    # worker sends this signal every few seconds as long as it is connected to Redis.
     heartbeat_sent.connect(touch, weak=False)
 
     @beat_init.connect(weak=False)
     def watch_beat(**_kwargs) -> None:
         after_task_publish.connect(touch, weak=False)
-        # Zamanlanmış ilk görev bir dakika sonra; beat'in hazır olduğu hemen anlaşılsın.
+        # The first scheduled task is a minute away; this shows at once that beat is ready.
         app.send_task("apps.instance.tasks.heartbeat")
 
 

@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 
 FROM python:3.14-slim-trixie
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-# manage.py'nin varsayılanı dev'dir; imaj hiçbir koşulda geliştirme ayarlarıyla açılmamalı.
+# manage.py defaults to dev; the image must never start with the development settings.
 ENV DJANGO_SETTINGS_MODULE=config.settings.prod
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin passbox
 WORKDIR /app

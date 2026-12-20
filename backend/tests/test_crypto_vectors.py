@@ -1,7 +1,6 @@
-"""docs/crypto.md'deki test değerlerini tarayıcıdan bağımsız bir uygulamayla yeniden hesaplar.
+"""Recomputes the test values in docs/crypto.md with an implementation independent of the browser.
 
-Arayüzün testleri de aynı bloğu okur. İkisi de geçiyorsa hash-wasm ile argon2-cffi aynı anahtarı
-veriyordur.
+The frontend tests read the same block. If both pass, hash-wasm and argon2-cffi give the same key.
 """
 
 import hmac
@@ -23,7 +22,7 @@ def vectors() -> dict:
 
 
 def hkdf(secret: str, label: str, length: int = 32) -> str:
-    """RFC 5869. Salt boş; 32 bayta kadar tek blok yeter."""
+    """RFC 5869. The salt is empty; a single block is enough for up to 32 bytes."""
     key = hmac.digest(b"", bytes.fromhex(secret), "sha256")
     return hmac.digest(key, label.encode() + b"\x01", "sha256")[:length].hex()
 

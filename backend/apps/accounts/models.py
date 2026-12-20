@@ -6,16 +6,16 @@ from django.db.models.functions import Lower
 
 
 def normalize_email(email: str) -> str:
-    """Aynı adresin farklı yazılışlarıyla iki hesap açılmasın."""
+    """Keeps different spellings of the same address from becoming two accounts."""
     return email.strip().lower()
 
 
 class UserManager(BaseUserManager):
-    # create_superuser bilerek yok: createsuperuser komutu parolayı düz haliyle sunucuya verir.
+    # No create_superuser on purpose: createsuperuser gives the server the plain password.
 
     def create_user(self, email: str, password: str | None = None, **fields) -> User:
         if not email:
-            raise ValueError("E-posta gerekli.")
+            raise ValueError("An email is required.")
         user = self.model(email=email, **fields)
         user.set_password(password)
         user.save(using=self._db)
@@ -26,10 +26,10 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser):
-    """E-postayla giriş yapan kullanıcı.
+    """A user who logs in with their email.
 
-    `password` alanında Master Password değil, tarayıcının ondan türettiği giriş anahtarının
-    hash'i durur.
+    The `password` field does not hold the Master Password but the hash of the login key that the
+    browser derives from it.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -44,7 +44,7 @@ class User(AbstractBaseUser):
 
     class Meta:
         constraints = [
-            # save() dışından gelen yazımlarda da benzersizlik harf boyutuna takılmasın.
+            # Keeps uniqueness independent of letter case, even in writes that bypass save().
             models.CheckConstraint(
                 condition=models.Q(email=Lower("email")), name="user_email_is_lowercase"
             ),
