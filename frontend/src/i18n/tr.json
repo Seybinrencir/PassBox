@@ -8,6 +8,11 @@
   "status.connection": "Bağlantı",
   "status.connection.secure": "Şifreli",
   "status.connection.insecure": "Şifresiz",
+  "status.encryption": "Kasa şifrelemesi",
+  "status.encryption.loading": "Deneniyor",
+  "status.encryption.ok": "Bu cihazda çalışıyor",
+  "status.encryption.failed": "Bu cihazda çalışmıyor",
+  "status.unlockTime": "Kilit açma süresi",
   "status.insecureHelp": "Tarayıcı, kasayı açmak için gereken şifrelemeye yalnızca HTTPS'te izin verir. Adresi https:// ile aç.",
   "status.retry": "Yeniden dene",
   "status.next": "Hesap ve kasa ekranları sonraki aşamalarda gelecek."

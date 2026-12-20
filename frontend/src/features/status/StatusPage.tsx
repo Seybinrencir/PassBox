@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { isServerHealthy } from "../../api/health";
 import { useI18n } from "../../i18n/context";
+import { checkEncryption } from "./encryptionCheck";
 
-type ServerState = "loading" | "ok" | "failed";
+type State = "loading" | "ok" | "failed";
 
 const dotColor = { loading: "bg-muted", ok: "bg-ok", failed: "bg-danger" };
 
 export function StatusPage() {
-  const { t } = useI18n();
-  const [server, setServer] = useState<ServerState>("loading");
+  const { t, language } = useI18n();
+  const [server, setServer] = useState<State>("loading");
   const [attempt, setAttempt] = useState(0);
+  const [encryption, setEncryption] = useState<State>("loading");
+  const [unlockSeconds, setUnlockSeconds] = useState<number | null>(null);
   const secure = window.isSecureContext;
 
   useEffect(() => {
@@ -21,6 +24,23 @@ export function StatusPage() {
       controller.abort();
     };
   }, [attempt]);
+
+  useEffect(() => {
+    let current = true;
+    checkEncryption().then(
+      (seconds) => {
+        if (!current) return;
+        setEncryption("ok");
+        setUnlockSeconds(seconds);
+      },
+      () => {
+        if (current) setEncryption("failed");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
 
   const retry = () => {
     setServer("loading");
@@ -40,6 +60,23 @@ export function StatusPage() {
           state={secure ? "ok" : "failed"}
           value={t(secure ? "status.connection.secure" : "status.connection.insecure")}
         />
+        <Row
+          label={t("status.encryption")}
+          state={encryption}
+          value={t(`status.encryption.${encryption}`)}
+        />
+        {unlockSeconds !== null && (
+          <Row
+            label={t("status.unlockTime")}
+            state="ok"
+            value={unlockSeconds.toLocaleString(language, {
+              style: "unit",
+              unit: "second",
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
+          />
+        )}
       </dl>
 
       {!secure && <p className="mt-4 text-danger">{t("status.insecureHelp")}</p>}
@@ -57,7 +94,7 @@ export function StatusPage() {
   );
 }
 
-function Row({ label, state, value }: { label: string; state: ServerState; value: string }) {
+function Row({ label, state, value }: { label: string; state: State; value: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-3">
       <dt className="text-muted">{label}</dt>

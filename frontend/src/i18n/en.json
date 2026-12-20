@@ -8,6 +8,11 @@
   "status.connection": "Connection",
   "status.connection.secure": "Encrypted",
   "status.connection.insecure": "Not encrypted",
+  "status.encryption": "Vault encryption",
+  "status.encryption.loading": "Testing",
+  "status.encryption.ok": "Works on this device",
+  "status.encryption.failed": "Does not work on this device",
+  "status.unlockTime": "Time to unlock",
   "status.insecureHelp": "The browser only allows the encryption needed to open the vault over HTTPS. Open the address with https://.",
   "status.retry": "Try again",
   "status.next": "Account and vault screens arrive in later phases."
