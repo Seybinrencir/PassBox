@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { I18nContext } from "./context";
-import { initialLanguage, messages, saveLanguage, type Language } from "./messages";
+import { fill, initialLanguage, messages, saveLanguage, type Language } from "./messages";
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState(initialLanguage);
@@ -15,7 +15,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       saveLanguage(next);
       setLanguage(next);
     },
-    t: (key: keyof (typeof messages)[Language]) => messages[language][key],
+    t: (key: keyof (typeof messages)[Language], values?: Record<string, string>) =>
+      fill(messages[language][key], values),
   };
   return <I18nContext value={value}>{children}</I18nContext>;
 }

@@ -8,6 +8,11 @@ export type MessageKey = keyof typeof tr;
 // A text that is missing in one language fails the type check.
 export const messages: Record<Language, Record<MessageKey, string>> = { tr, en };
 
+/** Puts the values into the {placeholders} of a text. */
+export function fill(text: string, values: Record<string, string> = {}): string {
+  return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => values[name] ?? placeholder);
+}
+
 const storageKey = "passbox.language";
 
 function isLanguage(value: string | null | undefined): value is Language {

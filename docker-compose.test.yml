@@ -1,4 +1,5 @@
 # For scripts/smoke_test.py: Pebble replaces Let's Encrypt and Mailpit replaces the SMTP server.
+# The script sets EMAIL_HOST itself, because PassBox is also tested without email.
 services:
   nginx:
     environment:
@@ -17,7 +18,6 @@ services:
 
   worker:
     environment:
-      EMAIL_HOST: mailpit
       EMAIL_PORT: 1025
       EMAIL_SECURITY: none
       EMAIL_FROM: PassBox <passbox@example.com>

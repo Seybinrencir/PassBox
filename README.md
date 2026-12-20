@@ -6,7 +6,7 @@ A multi-user password manager that you run on your own server. Items are encrypt
 
 ## Status
 
-So far PassBox has its infrastructure and its encryption module: six services are installed, the app opens over HTTPS and tries its encryption on your device. The account and vault screens come in the next phases. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
+So far you can install PassBox, register with an invite, log in and unlock your vault. The vault is still empty: adding items comes in the next phase. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
 
 ## Installation
 
@@ -22,6 +22,18 @@ docker compose up -d --build
 If port 443 is taken, add another port at the end, for example `sh scripts/setup.sh 203.0.113.10 8443`. Open that port in the firewall of the server too.
 
 When `docker compose ps` shows all six services as `healthy`, open PassBox with `https://`. If the port is not 443, add it as well: `https://203.0.113.10:8443`.
+
+### The first account
+
+Create a registration link for yourself, the admin:
+
+```bash
+docker compose exec web python manage.py create_admin_invite you@example.com
+```
+
+Open the link in your browser and choose a Master Password. PassBox then shows your Recovery Key once. Keep it in a safe place outside PassBox: if you lose both the Master Password and the Recovery Key, nobody can open your vault again.
+
+You invite everyone else in the app, on the vault page. A link works once and is valid for 72 hours.
 
 ### Browser warning
 
@@ -59,10 +71,10 @@ location / {
 
 ### Email
 
-Email is optional, PassBox works without it too. If you want to use it, fill in the `EMAIL_` lines in `.env` and write the SMTP password to the file `secrets/email_password`. Then:
+Email is optional, PassBox works without it too. With email, a new user has to enter a code that PassBox sends to their address. If you want to use it, fill in the `EMAIL_` lines in `.env` and write the SMTP password to the file `secrets/email_password`. Then:
 
 ```bash
-docker compose up -d --force-recreate worker
+docker compose up -d --force-recreate web worker
 docker compose exec web python manage.py send_test_email you@example.com
 ```
 

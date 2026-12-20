@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Installs PassBox with real containers and runs the exit tests of the infrastructure.
+"""Installs PassBox with real containers, then tests the infrastructure and the interface.
 
 Pebble replaces Let's Encrypt and Mailpit replaces the SMTP server. The test uses its own project
 name, free ports and a temporary folder; it does not touch an existing PassBox installation.
 
     python scripts/smoke_test.py          runs the tests, then removes everything it installed
     python scripts/smoke_test.py --keep   leaves it running for a closer look
+
+The browser tests (frontend/e2e) need npm ci and npx playwright install chromium in frontend/.
+They use Chromium; --browser firefox or --browser webkit picks another one and can be repeated.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import http.client
 import json
 import os
@@ -21,6 +25,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import urllib.request
 from collections.abc import Callable
@@ -35,6 +40,7 @@ IP = "10.213.77.10"
 DOMAIN = "passbox.test"
 PEBBLE_IMAGE = "ghcr.io/letsencrypt/pebble:2.10.3"
 HEALTH = "/api/v1/health/"
+AUTH = "/api/v1/auth/"
 SERVICES = {"nginx", "web", "worker", "beat", "db", "redis"}
 SECURITY_HEADERS = {
     "content-security-policy",
@@ -49,9 +55,11 @@ SECURITY_HEADERS = {
 DAY = 24 * 60 * 60
 
 
-def run(*command: str, env: dict | None = None, check: bool = True) -> subprocess.CompletedProcess:
+def run(
+    *command: str, env: dict | None = None, check: bool = True, cwd: Path = ROOT
+) -> subprocess.CompletedProcess:
     result = subprocess.run(
-        command, cwd=ROOT, env=env, capture_output=True, encoding="utf-8", errors="replace"
+        command, cwd=cwd, env=env, capture_output=True, encoding="utf-8", errors="replace"
     )
     if check and result.returncode != 0:
         raise RuntimeError(f"{' '.join(command)}\n{result.stdout}\n{result.stderr}")
@@ -98,8 +106,9 @@ class Response:
 
 
 class Stack:
-    def __init__(self, workdir: Path) -> None:
+    def __init__(self, workdir: Path, browsers: list[str]) -> None:
         self.workdir = workdir
+        self.browsers = browsers
         self.files = ["docker-compose.yml", "docker-compose.test.yml"]
         self.https_port = free_port()
         self.proxy_port = free_port()
@@ -113,6 +122,7 @@ class Stack:
             "PASSBOX_PROXY_PORT": str(self.proxy_port),
             "PASSBOX_HOST": IP,
             "PASSBOX_TLS": "own",
+            "EMAIL_HOST": "mailpit",
         }
         self.cafile = workdir / "ca.pem"
         self.certificate_before: dict | None = None
@@ -149,6 +159,11 @@ class Stack:
 
     def up(self, *args: str) -> None:
         self.compose("up", "-d", "--wait", "--wait-timeout", "240", *args)
+
+    def trust_own_ca(self) -> None:
+        ca = self.execute("nginx", "cat", f"/var/lib/passbox/own/{self.host}/ca.crt")
+        assert ca.returncode == 0, ca.stderr
+        self.cafile.write_text(ca.stdout, encoding="ascii")
 
     def execute(self, service: str, *command: str) -> subprocess.CompletedProcess:
         return self.compose("exec", "-T", service, *command, check=False)
@@ -188,6 +203,22 @@ class Stack:
         finally:
             connection.close()
 
+    def post(self, path: str, data: dict, headers: dict | None = None, **target) -> Response:
+        """Sends the CSRF token and the Origin header, as the interface does."""
+        cookie = (self.request(f"{AUTH}csrf/", **target).header("set-cookie") or "").split(";")[0]
+        own = {
+            "Content-Type": "application/json",
+            "Cookie": cookie,
+            "X-CSRFToken": cookie.partition("=")[2],
+            "Origin": self.url,
+        }
+        body = json.dumps(data).encode()
+        return self.request(path, method="POST", headers=own | (headers or {}), body=body, **target)
+
+    def failed_login(self, email: str, headers: dict | None = None, **target) -> int:
+        body = {"email": email, "auth_key": base64.b64encode(bytes(32)).decode()}
+        return self.post(f"{AUTH}login/", body, headers, **target).status
+
     def nginx_log(self, text: str) -> str:
         def find() -> str | None:
             lines = self.compose("logs", "--no-log-prefix", "nginx").stdout.splitlines()
@@ -201,9 +232,7 @@ class Stack:
 
 def install_with_own_certificate(stack: Stack) -> None:
     stack.up("--build")
-    ca = stack.execute("nginx", "cat", f"/var/lib/passbox/own/{IP}/ca.crt")
-    assert ca.returncode == 0, ca.stderr
-    stack.cafile.write_text(ca.stdout, encoding="ascii")
+    stack.trust_own_ca()
 
 
 def recreate_nginx(stack: Stack) -> None:
@@ -237,7 +266,45 @@ def move_behind_a_proxy(stack: Stack) -> None:
     stack.up("--no-deps", "nginx")
 
 
-# Checks; their name is the first line of the docstring
+def move_to_localhost(stack: Stack) -> None:
+    """The only address of the test that a browser on this computer can reach."""
+    stack.files.remove("docker-compose.proxy.yml")
+    stack.files.append(lift_login_limit(stack))
+    stack.env |= {"PASSBOX_HOST": "localhost", "PASSBOX_TLS": "own"}
+    stack.up()
+    stack.trust_own_ca()
+
+
+def lift_login_limit(stack: Stack) -> str:
+    """Returns a Compose file that gives nginx app.conf without the limit on login requests.
+
+    The browser tests send more requests to the login endpoints from one address in a minute than
+    a person does in a day. In GitHub Actions they reached the limit, and different tests failed in
+    each run. The first stage "nginx container recreated" checks the limit itself.
+    """
+    limit = "limit_req zone=auth burst=30 nodelay;"
+    snippet = (ROOT / "nginx" / "snippets" / "app.conf").read_text(encoding="utf-8")
+    assert snippet.count(limit) == 1, f"nginx/snippets/app.conf no longer contains {limit}"
+    without_limit = stack.workdir / "app.conf"
+    without_limit.write_text(snippet.replace(limit, ""), encoding="utf-8")
+    volume = {
+        "type": "bind",
+        "source": without_limit.as_posix(),
+        "target": "/etc/nginx/snippets/app.conf",
+        "read_only": True,
+    }
+    compose = stack.workdir / "docker-compose.browser.yml"
+    # JSON is also YAML.
+    compose.write_text(json.dumps({"services": {"nginx": {"volumes": [volume]}}}), encoding="utf-8")
+    return compose.as_posix()
+
+
+def turn_email_off(stack: Stack) -> None:
+    stack.env["EMAIL_HOST"] = ""
+    stack.up()
+
+
+# Checks; their name is the first line of the docstring. A text that they return is shown too.
 
 
 def all_services_are_healthy(stack: Stack) -> None:
@@ -337,7 +404,8 @@ def interface_is_served(stack: Stack) -> None:
 
 def security_headers_are_present_once(stack: Stack) -> None:
     """every response has each security header once"""
-    for path in ("/", "/favicon.svg", "/assets/missing.js", HEALTH, "/api/v1/missing/"):
+    api = (HEALTH, f"{AUTH}csrf/", "/api/v1/missing/")
+    for path in ("/", "/favicon.svg", "/assets/missing.js", *api):
         names = [name for name, _value in stack.request(path).headers]
         wrong = {name: names.count(name) for name in SECURITY_HEADERS if names.count(name) != 1}
         assert not wrong, f"{path}: {wrong}"
@@ -379,6 +447,44 @@ def log_hides_queries_and_forged_addresses(stack: Stack) -> None:
     line = stack.nginx_log("/log-test")
     assert "203.0.113.9" not in line, line
     assert "secret" not in line, line
+
+
+def first_admin_gets_a_link(stack: Stack) -> None:
+    """create_admin_invite prints a working link with the full address"""
+    command = ("python", "manage.py", "create_admin_invite", "admin@example.com")
+    output = stack.execute("web", *command).stdout
+    [token] = re.findall(rf"^{re.escape(stack.url)}/register#(\w+)$", output, re.MULTILINE)
+    response = stack.post(f"{AUTH}invite/", {"invite": token})
+    assert (response.status, json.loads(response.body)) == (200, {"email": "admin@example.com"})
+    assert token not in stack.compose("logs").stdout, "the token is in the logs"
+
+
+def login_needs_a_csrf_token(stack: Stack) -> None:
+    """a login request without a CSRF token is refused"""
+    headers = {"Content-Type": "application/json", "Origin": stack.url}
+    response = stack.request(f"{AUTH}login/", method="POST", headers=headers, body=b"{}")
+    assert (response.status, json.loads(response.body)) == (403, {"code": "csrf_failed"})
+    cookie = stack.request(f"{AUTH}csrf/").header("set-cookie") or ""
+    name, *attributes = cookie.split("; ")
+    assert name.startswith("__Host-csrftoken="), cookie
+    assert {"Path=/", "SameSite=Strict", "Secure"} <= set(attributes), cookie
+
+
+def forged_addresses_do_not_escape_the_lockout(stack: Stack) -> None:
+    """a client cannot escape the lockout with a forged address"""
+    forged = [dict.fromkeys(("X-Real-IP", "X-Forwarded-For"), f"203.0.113.{n}") for n in range(6)]
+    answers = [stack.failed_login("forged@example.com", headers) for headers in forged]
+    assert answers == [400] * 4 + [429] * 2, answers
+
+
+def login_requests_are_limited(stack: Stack) -> None:
+    """too many login requests from one address are refused"""
+    answers = [stack.request(f"{AUTH}csrf/").status for _ in range(60)]
+    assert answers[:30] == [204] * 30, answers
+    assert 429 in answers, answers
+    # Another spelling of the address does not help, and the rest of PassBox keeps working.
+    assert stack.request("/api/v1/%61uth/csrf/").status == 429
+    assert stack.request(HEALTH).status == 200
 
 
 def own_certificate_fits_every_device(stack: Stack) -> None:
@@ -467,12 +573,41 @@ def proxy_mode_trusts_only_the_last_address(stack: Stack) -> None:
     assert line.startswith("203.0.113.7 "), line
 
 
+def proxy_mode_locks_out_only_one_address(stack: Stack) -> None:
+    """in proxy mode failed logins lock out only the address they come from"""
+    answers = []
+    for address in ["203.0.113.7"] * 6 + ["203.0.113.8"]:
+        headers = {"X-Forwarded-For": f"198.51.100.1, {address}"}
+        target = {"port": stack.proxy_port, "tls": False}
+        answers.append(stack.failed_login("proxy@example.com", headers, **target))
+    assert answers == [400] * 4 + [429] * 2 + [400], answers
+
+
+def interface_works_in_a_browser(stack: Stack) -> str:
+    """registration, login and the vault work in a browser"""
+    frontend = ROOT / "frontend"
+    playwright = frontend / "node_modules" / "@playwright" / "test" / "cli.js"
+    assert playwright.is_file(), "the browser tests need npm ci in frontend/"
+    mailpit = ""
+    if stack.env["EMAIL_HOST"]:
+        mailpit = f"http://127.0.0.1:{stack.published('mailpit', 8025)}"
+    web = stack.containers()["web"]["Name"]
+    env = os.environ | {
+        "PASSBOX_URL": stack.url,
+        "PASSBOX_MANAGE": json.dumps(["docker", "exec", web, "python", "manage.py"]),
+        "PASSBOX_MAILPIT": mailpit,
+    }
+    projects = [f"--project={browser}" for browser in stack.browsers]
+    command = ("node", str(playwright), "test", "-c", "e2e", *projects)
+    return run(*command, env=env, cwd=frontend).stdout
+
+
 def lifetime(certificate: dict) -> float:
     start, end = (ssl.cert_time_to_seconds(certificate[key]) for key in ("notBefore", "notAfter"))
     return end - start
 
 
-Step = Callable[[Stack], None]
+Step = Callable[[Stack], str | None]
 # The installations are entered one by one. Checks change nothing, so they run at the same time.
 STAGES: list[tuple[str, Step, list[Step]]] = [
     (
@@ -493,11 +628,19 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             other_hosts_are_refused,
             oversized_requests_are_refused,
             log_hides_queries_and_forged_addresses,
+            first_admin_gets_a_link,
+            login_needs_a_csrf_token,
+            forged_addresses_do_not_escape_the_lockout,
             own_certificate_fits_every_device,
             own_ca_cannot_vouch_for_other_sites,
         ],
     ),
-    ("nginx container recreated", recreate_nginx, [certificate_is_kept]),
+    (
+        "nginx container recreated",
+        recreate_nginx,
+        # The limit stays reached for a while, so no other check here may need these endpoints.
+        [certificate_is_kept, login_requests_are_limited],
+    ),
     (
         "IP address, Let's Encrypt",
         switch_to_letsencrypt,
@@ -527,8 +670,11 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             proxy_mode_listens_only_on_localhost,
             proxy_mode_answers,
             proxy_mode_trusts_only_the_last_address,
+            proxy_mode_locks_out_only_one_address,
         ],
     ),
+    ("localhost, with email", move_to_localhost, [interface_works_in_a_browser]),
+    ("localhost, without email", turn_email_off, [interface_works_in_a_browser]),
 ]
 
 
@@ -544,24 +690,28 @@ def run_stages(stack: Stack) -> tuple[int, list[str]]:
         for check, result in results:
             name = (check.__doc__ or check.__name__).splitlines()[0]
             try:
-                result.result()
+                details = result.result()
             except expected as error:
                 failed.append(f"{title}: {name}")
                 print(f"  FAILED  {name}\n          {type(error).__name__}: {error}")
             else:
                 passed += 1
                 print(f"  PASSED  {name}")
+                if details:
+                    print(textwrap.indent(details.strip("\n"), " " * 10))
     return passed, failed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="PassBox stack test")
     parser.add_argument("--keep", action="store_true", help="do not remove the stack at the end")
-    keep = parser.parse_args().keep
+    browsers = ("chromium", "firefox", "webkit")
+    parser.add_argument("--browser", action="append", choices=browsers, help="can be repeated")
+    options = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
     workdir = Path(tempfile.mkdtemp(prefix="passbox-smoke-"))
-    stack = Stack(workdir)
+    stack = Stack(workdir, options.browser or ["chromium"])
     passed, failed = 0, []
     try:
         stack.prepare()
@@ -573,7 +723,7 @@ def main() -> int:
         if failed:
             print(stack.compose("ps", "--all", check=False).stdout)
             print(stack.compose("logs", "--tail", "40", check=False).stdout)
-        if keep:
+        if options.keep:
             print(f"\nLeft running: {stack.url}, project {PROJECT}, files {workdir}")
         else:
             stack.compose("down", "--volumes", "--remove-orphans", check=False)

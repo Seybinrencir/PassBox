@@ -10,6 +10,7 @@ from apps.instance.tasks import send_test_email
 DELAY = "apps.instance.management.commands.send_test_email.send_test_email.delay"
 
 
+@pytest.mark.usefixtures("with_email")
 def test_task_sends_the_email(mailoutbox, settings):
     settings.DEFAULT_FROM_EMAIL = "PassBox <passbox@example.com>"
     send_test_email("admin@example.com")

@@ -1,43 +1,47 @@
 import uuid
 
 import pytest
-from django.core.management import CommandError, call_command
 from django.db import IntegrityError
 
-from apps.accounts.models import User
+from apps.accounts.models import User, normalize_email
+
+from .conftest import create_user
 
 pytestmark = pytest.mark.django_db
 
 
 def test_logs_in_with_email_and_has_no_username():
-    user = User.objects.create_user("ayse@example.com", "login-key")
+    user = create_user("ayse@example.com", auth_key="A" * 43 + "=")
     assert User.USERNAME_FIELD == "email"
     assert not hasattr(user, "username")
     assert isinstance(user.pk, uuid.UUID)
-    assert user.check_password("login-key")
+    assert user.check_password("A" * 43 + "=")
     assert not user.is_staff
 
 
 def test_same_email_in_another_case_is_the_same_account():
-    user = User.objects.create_user("  Ayse@Example.COM ")
-    assert user.email == "ayse@example.com"
-    assert User.objects.get_by_natural_key("AYSE@example.com") == user
+    user = create_user("ayse@example.com")
+    assert User.objects.get_by_natural_key(" AYSE@example.com") == user
     with pytest.raises(IntegrityError):
-        User.objects.create_user("ayse@EXAMPLE.com")
+        User.objects.create(email="  Ayse@Example.COM ", kdf_params={})
 
 
 def test_database_rejects_uppercase_even_without_save():
     with pytest.raises(IntegrityError):
-        User.objects.bulk_create([User(email="Ayse@example.com")])
+        User.objects.bulk_create([User(email="Ayse@example.com", kdf_params={})])
 
 
-def test_email_is_required():
-    with pytest.raises(ValueError, match="email is required"):
-        User.objects.create_user("")
-
-
-def test_createsuperuser_cannot_create_an_account():
-    # The command would give the server the plain Master Password.
-    with pytest.raises((AttributeError, CommandError)):
-        call_command("createsuperuser", email="admin@example.com", interactive=False)
-    assert not User.objects.exists()
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        (" AYSE@Example.com", "ayse@example.com"),
+        ("ayse@Çiçek.com.tr", "ayse@xn--iek-1lab.com.tr"),
+        ("ayse@xn--iek-1lab.com.tr", "ayse@xn--iek-1lab.com.tr"),
+        # Not addresses. The validators refuse them, normalizing must not fail before that.
+        ("ayse", "ayse"),
+        ("ayse@example..com", "ayse@example..com"),
+        ("", ""),
+    ],
+)
+def test_every_spelling_of_an_address_is_stored_the_same_way(typed, stored):
+    assert normalize_email(typed) == stored

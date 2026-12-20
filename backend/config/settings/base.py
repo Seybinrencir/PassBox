@@ -1,14 +1,22 @@
 """Settings shared by all environments."""
 
+from datetime import timedelta
+
+from celery.schedules import crontab
+
 from config.env import choice, env
 
 INSTALLED_APPS = [
+    # Before django.contrib.auth, so that its createsuperuser and changepassword are replaced.
+    "apps.accounts",
+    "apps.instance",
+    "apps.security",
+    "apps.vault",
     "django.contrib.contenttypes",
     "django.contrib.auth",
     "django.contrib.sessions",
+    "axes",
     "rest_framework",
-    "apps.accounts",
-    "apps.instance",
 ]
 
 MIDDLEWARE = [
@@ -18,6 +26,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -49,13 +58,35 @@ CACHES = {
 AUTH_USER_MODEL = "accounts.User"
 # The server never sees the Master Password, so its strength can only be checked in the browser.
 AUTH_PASSWORD_VALIDATORS = []
+PASSWORD_HASHERS = ["apps.security.hashers.LoginKeyHasher"]
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+SESSION_COOKIE_AGE = 7 * 24 * 60 * 60
+
+# Five failures of one address for one email lock that pair out for 15 minutes. Counting the email
+# alone would let anyone lock out somebody else.
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(minutes=15)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_CLIENT_IP_CALLABLE = "apps.security.lockout.client_address"
+AXES_LOCKOUT_CALLABLE = "apps.security.lockout.lockout_response"
+AXES_RESET_ON_SUCCESS = True
+# Further attempts do not make the lockout longer.
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
+# Redis forgets the counters by itself; the database would keep the addresses of visitors.
+AXES_HANDLER = "axes.handlers.cache.AxesCacheHandler"
+AXES_VERBOSE = False
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["config.api.SessionAuthentication"],
     # A new endpoint is closed unless it is explicitly declared public.
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_METADATA_CLASS": None,
+    "EXCEPTION_HANDLER": "config.api.exception_handler",
 }
 
 TIME_ZONE = "UTC"
@@ -80,6 +111,7 @@ CELERY_RESULT_EXPIRES = 300
 CELERY_TASK_TIME_LIMIT = 120
 CELERY_BEAT_SCHEDULE = {
     "heartbeat": {"task": "apps.instance.tasks.heartbeat", "schedule": 60},
+    "cleanup": {"task": "apps.instance.tasks.cleanup", "schedule": crontab(hour=3, minute=0)},
 }
 
 LOGGING = {

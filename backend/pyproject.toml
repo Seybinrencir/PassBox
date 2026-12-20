@@ -5,8 +5,10 @@ description = "PassBox API"
 license = "AGPL-3.0-only"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "argon2-cffi~=25.1.0",
     "celery[redis]~=5.7.0",
     "django~=5.2.20",
+    "django-axes~=9.1.1",
     "djangorestframework~=3.18.3",
     "gunicorn~=27.0",
     "psycopg[binary]~=3.3.10",
@@ -15,7 +17,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "argon2-cffi~=25.1.0",
     "pytest~=9.2",
     "pytest-django~=4.14",
     "ruff~=0.17.8",
@@ -34,6 +35,8 @@ line-length = 100
 target-version = "py314"
 
 [tool.ruff.lint]
+# Emails are bilingual, and the dotless i is a letter of Turkish.
+allowed-confusables = ["ı"]
 select = ["B", "C4", "DJ", "E", "F", "I", "PT", "RUF", "S", "SIM", "T20", "UP", "W"]
 
 [tool.ruff.lint.per-file-ignores]

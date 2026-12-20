@@ -4,7 +4,11 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 2 (Encryption engine) was completed on 2026-12-20.** The project owner approved the data format ([docs/crypto.md](docs/crypto.md)) the same day. The exit tests pass locally and in GitHub Actions. Unlocking takes 0.54 seconds on a laptop and less than 1 second on the project owner's phone, so the default Argon2id settings stay as they are.
+**Phase 4 (Vault) has not started.** It starts when the project owner approves it.
+
+Phase 3 (Account and session) was completed on 2026-12-20. The project owner accepted the changes to the plan the same day. The exit tests pass locally and in GitHub Actions with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email. They have not been run on a real phone yet.
+
+Phase 2 (Encryption engine) was completed on 2026-12-20. The project owner approved the data format ([docs/crypto.md](docs/crypto.md)) the same day. The exit tests pass locally and in GitHub Actions. Unlocking takes 0.54 seconds on a laptop and less than 1 second on the project owner's phone, so the default Argon2id settings stay as they are.
 
 Phase 1 (Infrastructure) was completed on 2026-12-19. Its exit tests were run locally and in GitHub Actions with `scripts/smoke_test.py`, and checked by hand on the real server. On 2026-12-20 the project owner reported that all services on the server are `healthy`.
 
@@ -14,7 +18,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | --- | --- | --- |
 | 1. Infrastructure | An empty app opens on the server over HTTPS | Done (2026-12-19) |
 | 2. Encryption engine | Key derivation, item encryption and recovery pass their tests | Done (2026-12-20) |
-| 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Not started |
+| 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
 | 4. Vault | Items of five types can be added, edited and searched | Not started |
 | 5. Account security | 2FA, password change, recovery and session management work | Not started |
 | 6. Admin panel | The admin manages users, invites and the system status | Not started |
@@ -125,7 +129,8 @@ PassBox/
 │   └── pyproject.toml
 ├── frontend/
 │   ├── src/crypto/             the only place that calls Web Crypto
-│   ├── src/features/           auth, vault, security, admin
+│   ├── src/features/           auth, vault, security, admin, status
+│   ├── src/components/         form parts that several screens use
 │   ├── src/i18n/               tr.json, en.json
 │   ├── src/api/
 │   └── e2e/
@@ -159,12 +164,15 @@ The Argon2id settings are the option that RFC 9106 recommends for environments w
 
 ### Registration
 
-1. The user opens the invite link and chooses a Master Password.
+1. The user opens the invite link. The server says which address the invite belongs to, or that it is no longer valid, so nobody prepares an account for nothing. The user then chooses a Master Password.
 2. The browser creates the vault ID, the salt, the VEK and the Recovery Key, and derives the other keys. The vault ID is created by the browser because the VEK copies are bound to it.
 3. The Recovery Key is shown on the screen once. The user cannot continue without confirming that they saved it.
 4. The login key, the recovery verification key, the salt, the KDF settings and the two encrypted copies of the VEK go to the server.
+5. Without email, the account is created at once. If email is set up, the data waits as a pending registration, and the account is created when the code sent to the address is entered. Until then the invite stays valid, and neither login nor `prelogin` shows a trace of the attempt.
 
-An attempt with an email that is already registered gets the same response. Only the email sent to that address says so. If email is not set up, registration works only by invite, and the admin cannot create an invite for a registered address.
+An attempt with an email that is already registered gets the same response. The request does not even look the address up; the worker does, and only the email it sends to that address says so. If email is not set up, registration works only by invite.
+
+An invite cannot be created for a registered address. A new invite replaces the open one of the same address, and registering ends the rest.
 
 ### Login and unlocking
 
@@ -172,7 +180,7 @@ An attempt with an email that is already registered gets the same response. Only
 2. The browser derives the login key and sends it. If 2FA is on, the server then asks for a code.
 3. The server opens the session and gives out the encrypted VEK only after that.
 4. The browser opens the VEK with the KEK and decrypts the items in memory.
-5. The VEK is wiped when the page is reloaded or after 15 minutes without activity. The Master Password is then asked for again, even if the session continues.
+5. The VEK is wiped when the page is reloaded or left, or after 15 minutes without activity. The Master Password is then asked for again, even if the session continues. Locking or logging out in one tab locks the other tabs too.
 
 ### Changing the Master Password
 
@@ -215,13 +223,14 @@ All five types are open to every user; everyone picks what they need from the "N
 
 ## Data model
 
-Thirteen tables are spread over five Django apps. The name, type and folder of an item are never readable in any column; the vault content is only in the `VaultItem.ciphertext` field.
+Fourteen tables are spread over five Django apps. The name, type and folder of an item are never readable in any column; the vault content is only in the `VaultItem.ciphertext` field.
 
 | App | Model | Main fields | Note |
 | --- | --- | --- | --- |
 | accounts | `User` | id (UUID), email, password, kdf_salt, kdf_params, email_verified_at, is_staff, is_active | `password` is the Argon2id hash of the login key; `is_staff` marks the admin |
 | accounts | `Invite` | email, token_hash, is_admin, created_by, expires_at, used_at | Single use, valid for 72 hours |
-| accounts | `EmailCode` | user, purpose, code_hash, attempts, expires_at | Email verification and recovery; only if email is set up |
+| accounts | `PendingRegistration` | id (UUID), invite, data, attempts, expires_at | Waits for the code sent to the address, at most one hour; only if email is set up. The two authentication keys are in it only as hashes |
+| accounts | `EmailCode` | user, code_hash, attempts, expires_at | Recovery; only if email is set up |
 | security | `UserSession` | user, session_key, user_agent, ip, last_seen_at | List of sessions and devices |
 | security | `TotpDevice` | user, secret_encrypted, last_used_step, confirmed_at | The secret is encrypted with the server's own key |
 | security | `BackupCode` | user, code_hash, used_at | 10 backup codes for 2FA |
@@ -245,8 +254,9 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | --- | --- | --- | --- |
 | Login | `auth/csrf/` | GET | Gives the CSRF cookie |
 | Login | `auth/prelogin/` | POST | Gives the salt and the KDF settings |
+| Login | `auth/invite/` | POST | Gives the address that a valid invite belongs to |
 | Login | `auth/register/` | POST | Creates an account by invite or public registration |
-| Login | `auth/verify-email/` | POST | Verifies the address with a code, if email is set up |
+| Login | `auth/verify-email/` | POST | Verifies the address with a code and creates the account, if email is set up |
 | Login | `auth/login/` | POST | Verifies the login key |
 | Login | `auth/2fa/` | POST | Verifies the TOTP code or a backup code |
 | Login | `auth/logout/` | POST | Closes the session |
@@ -261,7 +271,7 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | Account | `account/sessions/` | GET, DELETE | Lists the sessions or closes the others |
 | Account | `account/sessions/{id}/` | DELETE | Closes a single session |
 | Account | `account/audit/` | GET | The user's security history |
-| Vault | `vaults/` | GET | Gives the vault and the encrypted VEK |
+| Vault | `vaults/` | GET | Gives the vault and the `master` copy of the encrypted VEK |
 | Vault | `vaults/{id}/items/` | GET, POST | Lists the encrypted items in pages or adds one |
 | Vault | `vaults/{id}/items/{item_id}/` | PUT, DELETE | Changes or deletes the item; 409 if the `revision` does not match |
 | Admin | `admin/users/` | GET | Lists the users |
@@ -329,28 +339,30 @@ Exit tests:
 
 Result: a user registers with an invite, logs in and unlocks their empty vault.
 
-- [ ] The `create_admin_invite` command creates a single-use registration link for the first admin; `createsuperuser` and `changepassword` are disabled
-- [ ] Invites and registration; registration creates the `Vault`, two `VaultKey` rows and the `RecoveryKit` together. If email is set up, the address is verified with a code
-- [ ] The `prelogin`, `login` and `register` responses are the same whether the email is registered or not
-- [ ] The invite link and the links in emails carry the full address of PassBox: domain name or IP, and the port if it is not 443
-- [ ] The session cookie has the `__Host-` prefix and is Secure, HttpOnly and SameSite=Strict; a session is valid for 7 days
-- [ ] `csrf_protect` on the login endpoints, because DRF does not check CSRF on requests without a session
-- [ ] django-axes: a 15-minute lockout after 5 failures per email and IP; rate limits for the login endpoints in Nginx too
-- [ ] The real client IP comes from Nginx; in `proxy` mode only the last address, added by the outer proxy, is trusted
-- [ ] 19 MiB of Argon2 memory on the server; the Django default uses 100 MiB for every login
-- [ ] Master Password: at least 12 characters and a sufficient zxcvbn score, including a Turkish dictionary. The server does not see the password, so only the browser can check this
-- [ ] Registration, login and lock screens; the vault locks after 15 minutes without activity
+- [x] The `create_admin_invite` command creates a single-use registration link for the first admin; `createsuperuser` and `changepassword` are disabled
+- [x] Invites and registration; registration creates the `Vault`, two `VaultKey` rows and the `RecoveryKit` together. If email is set up, the address is verified with a code
+- [x] The admin creates an invite link for someone else in the app; the rest of the invite management comes in Phase 6
+- [x] The `prelogin`, `login` and `register` responses are the same whether the email is registered or not
+- [x] The invite link and the links in emails carry the full address of PassBox: domain name or IP, and the port if it is not 443
+- [x] The session cookie has the `__Host-` prefix and is Secure, HttpOnly and SameSite=Strict; a session is valid for 7 days
+- [x] The CSRF token is checked on every endpoint by default, also without a session; DRF alone skips requests without a session, such as login
+- [x] django-axes: a 15-minute lockout after 5 failures per email and IP; rate limits for the login endpoints in Nginx too
+- [x] The real client IP comes from Nginx; in `proxy` mode only the last address, added by the outer proxy, is trusted
+- [x] 19 MiB of Argon2 memory on the server; the Django default uses 100 MiB for every login
+- [x] Master Password: at least 12 characters and the highest zxcvbn score (4), with a Turkish dictionary as well. With 3, `Ankara2024!!` would be accepted. The server does not see the password, so only the browser can check this
+- [x] Registration, login and lock screens; the vault locks after 15 minutes without activity
+- [x] Expired sessions and pending registrations are deleted every day
 
-Files: `backend/apps/accounts/`, `backend/apps/security/`, `backend/apps/vault/models.py`, `backend/apps/accounts/management/commands/create_admin_invite.py`, `frontend/src/features/auth/`, `frontend/e2e/auth.spec.ts`
+Files: `backend/apps/accounts/`, `backend/apps/security/`, `backend/apps/vault/`, `backend/config/api.py`, `backend/tests/test_isolation.py`, `nginx/snippets/app.conf`, `frontend/src/api/`, `frontend/src/features/auth/`, `frontend/e2e/auth.spec.ts`
 
 Exit tests:
 
-- [ ] Playwright records all network requests; none of them contains the Master Password, the KEK or the unencrypted VEK.
-- [ ] A login request without a CSRF token returns 403.
-- [ ] After five failed attempts, the correct password is also rejected for 15 minutes.
-- [ ] A used or expired invite link does not work.
-- [ ] A registration attempt with a registered email cannot be told apart from one with a new email.
-- [ ] Registration by invite and login work on an installation where email is not set up.
+- [x] Playwright records all network requests; none of them contains the Master Password, the KEK or the unencrypted VEK.
+- [x] A login request without a CSRF token returns 403.
+- [x] After five failed attempts, the correct password is also rejected for 15 minutes.
+- [x] A used or expired invite link does not work.
+- [x] A registration attempt with a registered email cannot be told apart from one with a new email.
+- [x] Registration by invite and login work on an installation where email is not set up.
 
 ### Phase 4: Vault
 
@@ -364,7 +376,7 @@ Result: the user adds, finds, edits and copies items of five types.
 - [ ] Password generator: length, character types, uniform randomness
 - [ ] A copied secret is cleared from the clipboard after 30 seconds
 
-Files: `backend/apps/vault/`, `backend/tests/test_isolation.py`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
+Files: `backend/apps/vault/`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
 
 Exit tests:
 
@@ -400,7 +412,7 @@ Exit tests:
 Result: the admin manages the users and the server, and cannot reach the vault content.
 
 - [ ] User list: status, last login, number of items, disabling and deleting accounts
-- [ ] Creating and cancelling invites; the link is shown once when it is created, and is also sent if email is set up
+- [ ] Listing and cancelling invites; the link is shown once when it is created, and is also sent if email is set up
 - [ ] Registration mode: invite only (default), public, closed. Public registration can be selected only if email is set up
 - [ ] An option that makes 2FA mandatory for all users
 - [ ] Resetting the 2FA of a user who lost the 2FA device and the backup codes
@@ -458,7 +470,10 @@ Development (Django runs on 8010; 8000 is often used by other projects):
 docker compose -f docker-compose.dev.yml up -d --wait
 cd backend && uv sync && uv run python manage.py migrate && uv run python manage.py runserver 8010
 cd frontend && npm ci && npm run dev
+cd frontend && npx playwright install chromium && npm run e2e -- --project=chromium
 ```
+
+The last line runs the browser tests (`frontend/e2e`) against the development servers. They start the servers themselves if needed.
 
 Checks, all of them must pass before a commit:
 
@@ -468,7 +483,7 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 python scripts/smoke_test.py
 ```
 
-`smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode and removes everything it installed.
+`smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode, runs the browser tests with and without email, and removes everything it installed.
 
 ## Code rules
 
@@ -495,3 +510,4 @@ The following were not in the first text of the plan; they were worked into the 
 - Email being optional: sending email without a domain name is a struggle on most installations, while encryption and login do not depend on email
 - The `own` HTTPS mode: on a server without a domain name and with port 80 taken, a Let's Encrypt certificate cannot be obtained without touching the site that uses that port
 - English as the language of the repository
+- With email, the account being created only after the code: an unverified account would have shown through `prelogin` and login whether an address is registered

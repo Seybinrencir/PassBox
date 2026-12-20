@@ -1,0 +1,38 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// scripts/smoke_test.py sets this to test a real installation. Without it, the tests use the
+// development servers and start them if they are not running.
+const installation = process.env.PASSBOX_URL;
+const developmentServers = [
+  {
+    command: "uv run python manage.py migrate && uv run python manage.py runserver 8010 --noreload",
+    cwd: "../../backend",
+    url: "http://127.0.0.1:8010/api/v1/health/",
+    reuseExistingServer: true,
+  },
+  { command: "npm run dev", cwd: "..", url: "http://localhost:5173", reuseExistingServer: true },
+];
+
+export default defineConfig({
+  testDir: ".",
+  outputDir: "../test-results",
+  // One after another: the server counts failed logins and requests per address.
+  workers: 1,
+  timeout: 90_000,
+  // Deriving the keys takes a few seconds on a slow computer.
+  expect: { timeout: 20_000 },
+  reporter: "list",
+  use: {
+    baseURL: installation ?? "http://localhost:5173",
+    locale: "en-US",
+    // The browser does not know PassBox's own certificate.
+    ignoreHTTPSErrors: true,
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "chromium", use: devices["Desktop Chrome"] },
+    { name: "firefox", use: devices["Desktop Firefox"] },
+    { name: "webkit", use: devices["Desktop Safari"] },
+  ],
+  ...(!installation && { webServer: developmentServers }),
+});
