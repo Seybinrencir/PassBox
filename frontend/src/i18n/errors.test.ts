@@ -1,0 +1,43 @@
+import { expect, it, vi } from "vitest";
+import { ApiError } from "../api/client";
+import { CryptoError, type CryptoErrorCode } from "../crypto/error";
+import { errorText, FormError } from "./errors";
+
+it.each([
+  "already_registered",
+  "code_expired",
+  "code_invalid",
+  "csrf_failed",
+  "invalid",
+  "invalid_credentials",
+  "invite_invalid",
+  "locked_out",
+  "network",
+  "not_authenticated",
+  "permission_denied",
+  "too_many_requests",
+])("has a text for %s from the server", (code) => {
+  expect(errorText(new ApiError(code))).toBe(`error.${code}`);
+});
+
+it.each<CryptoErrorCode>(["decrypt", "format", "kdf_failed", "kdf_settings", "version"])(
+  "has a text for %s from the encryption module",
+  (code) => {
+    expect(errorText(new CryptoError(code))).toBe(`error.${code}`);
+  },
+);
+
+it("uses the text of a form error", () => {
+  expect(errorText(new FormError("newPassword.mismatch"))).toBe("newPassword.mismatch");
+});
+
+it.each(["toString", "something_new"])("has a text for the unknown code %s", (code) => {
+  expect(errorText(new ApiError(code))).toBe("error.unexpected");
+});
+
+it("shows a bug to developers as well", () => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const bug = new TypeError("x is undefined");
+  expect(errorText(bug)).toBe("error.unexpected");
+  expect(log).toHaveBeenCalledWith(bug);
+});

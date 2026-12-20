@@ -1,9 +1,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as api from "./api/account";
+import { ApiError } from "./api/client";
 import { App } from "./App";
+import { SessionProvider } from "./features/auth/SessionProvider";
 import { checkEncryption } from "./features/status/encryptionCheck";
 import { I18nProvider } from "./i18n/I18nProvider";
 
+vi.mock("./api/account");
 vi.mock("./features/status/encryptionCheck");
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -13,6 +18,7 @@ beforeEach(() => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["tr-TR", "en"]);
   fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
   vi.mocked(checkEncryption).mockResolvedValue(0.934);
+  vi.mocked(api.getAccount).mockRejectedValue(new ApiError("not_authenticated", 401));
 });
 
 afterEach(() => {
@@ -21,13 +27,37 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-function renderApp() {
+function renderApp(path = "/status") {
   render(
     <I18nProvider>
-      <App />
+      <SessionProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <App />
+        </MemoryRouter>
+      </SessionProvider>
     </I18nProvider>,
   );
 }
+
+it.each(["/", "/login", "/some/old/link"])("shows the login page on %s", async (path) => {
+  renderApp(path);
+  expect(await screen.findByRole("heading", { name: "Giriş yap" })).toBeDefined();
+});
+
+it("offers to try again if the server cannot be reached", async () => {
+  vi.mocked(api.getAccount).mockRejectedValueOnce(new ApiError("network"));
+  renderApp("/");
+  fireEvent.click(await screen.findByRole("button", { name: "Yeniden dene" }));
+  expect(await screen.findByRole("heading", { name: "Giriş yap" })).toBeDefined();
+});
+
+it("asks for the password again if the session is still open", async () => {
+  const account = { email: "ayse@example.com" } as api.Account;
+  vi.mocked(api.getAccount).mockResolvedValue(account);
+  renderApp("/");
+  expect(await screen.findByText(/ayse@example.com olarak giriş yaptın/)).toBeDefined();
+  expect(screen.getByRole("button", { name: "Kilidi aç" })).toBeDefined();
+});
 
 it("shows that the server is running", async () => {
   renderApp();

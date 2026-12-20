@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { isServerHealthy } from "../../api/health";
+import { Button } from "../../components/Button";
+import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { checkEncryption } from "./encryptionCheck";
 
@@ -48,11 +50,7 @@ export function StatusPage() {
   };
 
   return (
-    <section aria-labelledby="status-title">
-      <h1 id="status-title" className="text-2xl font-semibold tracking-tight">
-        {t("status.title")}
-      </h1>
-
+    <Page title={t("status.title")}>
       <dl className="mt-6 divide-y divide-line border-y border-line" aria-live="polite">
         <Row label={t("status.server")} state={server} value={t(`status.server.${server}`)} />
         <Row
@@ -81,16 +79,11 @@ export function StatusPage() {
 
       {!secure && <p className="mt-4 text-danger">{t("status.insecureHelp")}</p>}
       {server === "failed" && (
-        <button
-          type="button"
-          onClick={retry}
-          className="mt-4 rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-strong"
-        >
-          {t("status.retry")}
-        </button>
+        <div className="mt-4">
+          <Button onClick={retry}>{t("action.retry")}</Button>
+        </div>
       )}
-      <p className="mt-6 text-muted">{t("status.next")}</p>
-    </section>
+    </Page>
   );
 }
 

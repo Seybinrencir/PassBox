@@ -4,7 +4,8 @@ import type { Language, MessageKey } from "./messages";
 interface I18n {
   language: Language;
   setLanguage: (language: Language) => void;
-  t: (key: MessageKey) => string;
+  /** `values` fill in the {placeholders} of the text. */
+  t: (key: MessageKey, values?: Record<string, string>) => string;
 }
 
 export const I18nContext = createContext<I18n | null>(null);
