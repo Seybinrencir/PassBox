@@ -1,7 +1,22 @@
-from django.urls import path
+from django.urls import include, path
 
+from apps.accounts import views as accounts
 from apps.instance.views import health
+from apps.vault.views import vaults
 
-urlpatterns = [
-    path("api/v1/health/", health),
+# A new endpoint also goes into tests/test_isolation.py, which fails without it.
+api = [
+    path("health/", health),
+    path("auth/csrf/", accounts.csrf),
+    path("auth/prelogin/", accounts.prelogin),
+    path("auth/invite/", accounts.invite),
+    path("auth/register/", accounts.register),
+    path("auth/verify-email/", accounts.verify_email),
+    path("auth/login/", accounts.login),
+    path("auth/logout/", accounts.logout),
+    path("account/", accounts.account),
+    path("vaults/", vaults),
+    path("admin/invites/", accounts.admin_invites),
 ]
+
+urlpatterns = [path("api/v1/", include(api))]

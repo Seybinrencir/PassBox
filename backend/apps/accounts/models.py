@@ -1,8 +1,14 @@
+import hashlib
+import secrets
 import uuid
+from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Lower
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 
 def normalize_email(email: str) -> str:
@@ -11,15 +17,8 @@ def normalize_email(email: str) -> str:
 
 
 class UserManager(BaseUserManager):
-    # No create_superuser on purpose: createsuperuser gives the server the plain password.
-
-    def create_user(self, email: str, password: str | None = None, **fields) -> User:
-        if not email:
-            raise ValueError("An email is required.")
-        user = self.model(email=email, **fields)
-        user.set_password(password)
-        user.save(using=self._db)
-        return user
+    # No create_superuser on purpose: createsuperuser gives the server the plain password. Accounts
+    # are created only in registration.py, together with their vault.
 
     def get_by_natural_key(self, email: str) -> User:
         return self.get(email=normalize_email(email))
@@ -34,6 +33,10 @@ class User(AbstractBaseUser):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    # The browser needs these two to derive the keys from the Master Password (docs/crypto.md).
+    kdf_salt = models.CharField(max_length=24)
+    kdf_params = models.JSONField()
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     date_joined = models.DateTimeField(auto_now_add=True)
@@ -56,3 +59,84 @@ class User(AbstractBaseUser):
     def save(self, *args, **kwargs) -> None:
         self.email = normalize_email(self.email)
         super().save(*args, **kwargs)
+
+
+class InviteQuerySet(models.QuerySet):
+    def open(self) -> InviteQuerySet:
+        return self.filter(used_at=None, expires_at__gt=timezone.now())
+
+    def for_token(self, token: str) -> InviteQuerySet:
+        return self.open().filter(token_hash=Invite.hash_token(token))
+
+
+class Invite(models.Model):
+    """A registration link for one address. Only the hash of its token is stored."""
+
+    LIFETIME = timedelta(hours=72)
+
+    email = models.EmailField()
+    token_hash = models.CharField(max_length=64, unique=True)
+    is_admin = models.BooleanField(default=False)
+    # Empty if the invite was created with the create_admin_invite command.
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    objects = InviteQuerySet.as_manager()
+
+    def __str__(self) -> str:
+        return f"Invite for {self.email}"
+
+    @staticmethod
+    def hash_token(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    @classmethod
+    def issue(
+        cls, email: str, *, is_admin: bool = False, created_by: User | None = None
+    ) -> tuple[Invite, str]:
+        """Replaces the open invite of the address. The link is known only at this moment."""
+        email = normalize_email(email)
+        # Only letters and digits, so that chat apps do not cut the link or format parts of it.
+        token = secrets.token_hex(16)
+        with transaction.atomic():
+            cls.objects.filter(email=email, used_at=None).delete()
+            invite = cls.objects.create(
+                email=email,
+                token_hash=cls.hash_token(token),
+                is_admin=is_admin,
+                created_by=created_by,
+                expires_at=timezone.now() + cls.LIFETIME,
+            )
+        # The part after # is not sent to the server, so the token does not get into its logs.
+        return invite, f"{settings.PASSBOX_URL}/register#{token}"
+
+
+class PendingRegistration(models.Model):
+    """A registration that waits for the code sent to its address.
+
+    It is a separate table and not an unverified User, because such a user would show through
+    prelogin and login whether an address is registered.
+    """
+
+    LIFETIME = timedelta(hours=1)
+    MAX_ATTEMPTS = 5
+    MAX_PER_INVITE = 5
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invite = models.ForeignKey(Invite, on_delete=models.CASCADE, related_name="registrations")
+    # What registration.create_account needs. The two authentication keys are already hashed.
+    data = models.JSONField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField()
+
+    def __str__(self) -> str:
+        return f"Pending registration {self.id}"
+
+    @property
+    def code(self) -> str:
+        """Eight digits. Derived from the ID, so the code is neither stored nor given to a task."""
+        digest = salted_hmac("passbox.registration-code", str(self.id), algorithm="sha256").digest()
+        return f"{int.from_bytes(digest) % 10**8:08}"

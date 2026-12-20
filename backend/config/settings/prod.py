@@ -40,12 +40,12 @@ DATABASES["default"]["PASSWORD"] = secret("postgres_password")
 # The file is mounted only into worker, the only service that sends email.
 EMAIL_HOST_PASSWORD = secret("email_password", required=False)
 
+MIDDLEWARE = ["config.middleware.ClientAddressMiddleware", *MIDDLEWARE]
 # HTTPS ends in Nginx or in the outer proxy. Nginx writes this header itself on every request.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Browsers accept a cookie with the __Host- prefix only over HTTPS and only for this address.
 SESSION_COOKIE_NAME = "__Host-sessionid"
-SESSION_COOKIE_AGE = 7 * 24 * 60 * 60
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_SAMESITE = "Strict"
 CSRF_COOKIE_NAME = "__Host-csrftoken"

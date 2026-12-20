@@ -5,6 +5,8 @@ from .base import *
 DEBUG = True
 SECRET_KEY = "dev-only-not-a-secret"  # noqa: S105
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+# The address of Vite, which forwards /api to Django.
+PASSBOX_URL = "http://localhost:5173"
 
 DATABASES["default"]["PASSWORD"] = "passbox"  # noqa: S105
 
