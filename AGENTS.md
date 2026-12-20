@@ -4,7 +4,9 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 3 (Account and session) is in progress.** The project owner approved starting it on 2026-12-20. Everything in it is written and its exit tests pass locally with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit. They have not run in GitHub Actions yet.
+**Phase 4 (Vault) has not started.** It starts when the project owner approves it.
+
+Phase 3 (Account and session) was completed on 2026-12-20. The project owner accepted the changes to the plan the same day. The exit tests pass locally and in GitHub Actions with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email. They have not been run on a real phone yet.
 
 Phase 2 (Encryption engine) was completed on 2026-12-20. The project owner approved the data format ([docs/crypto.md](docs/crypto.md)) the same day. The exit tests pass locally and in GitHub Actions. Unlocking takes 0.54 seconds on a laptop and less than 1 second on the project owner's phone, so the default Argon2id settings stay as they are.
 
@@ -16,7 +18,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | --- | --- | --- |
 | 1. Infrastructure | An empty app opens on the server over HTTPS | Done (2026-12-19) |
 | 2. Encryption engine | Key derivation, item encryption and recovery pass their tests | Done (2026-12-20) |
-| 3. Account and session | A user registers with an invite, logs in and unlocks their vault | In progress |
+| 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
 | 4. Vault | Items of five types can be added, edited and searched | Not started |
 | 5. Account security | 2FA, password change, recovery and session management work | Not started |
 | 6. Admin panel | The admin manages users, invites and the system status | Not started |
