@@ -6,7 +6,7 @@ Kendi sunucuna kurduğun, çok kullanıcılı parola yöneticisi. Kayıtlar tara
 
 ## Durum
 
-Şu an yalnızca altyapı var: altı servis kurulur ve boş uygulama HTTPS ile açılır. Hesap ve kasa ekranları sonraki aşamalarda gelecek. Planın tamamı [AGENTS.md](AGENTS.md) dosyasında.
+Şu an altyapı ve şifreleme modülü var: altı servis kurulur, uygulama HTTPS ile açılır ve şifrelemeyi cihazında dener. Hesap ve kasa ekranları sonraki aşamalarda gelecek. Planın tamamı [AGENTS.md](AGENTS.md), şifreli verinin biçimi [docs/crypto.md](docs/crypto.md) dosyasında.
 
 ## Kurulum
 

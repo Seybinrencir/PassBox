@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { checkEncryption } from "./features/status/encryptionCheck";
 import { I18nProvider } from "./i18n/I18nProvider";
 
+vi.mock("./features/status/encryptionCheck");
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -10,6 +12,7 @@ beforeEach(() => {
   vi.stubGlobal("isSecureContext", true);
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["tr-TR", "en"]);
   fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+  vi.mocked(checkEncryption).mockResolvedValue(0.934);
 });
 
 afterEach(() => {
@@ -50,6 +53,19 @@ it("HTTPS yoksa nedenini açıklar", async () => {
   await screen.findByText("Çalışıyor");
   expect(screen.getByText("Şifresiz")).toBeDefined();
   expect(screen.getByText(/https:\/\/ ile aç/)).toBeDefined();
+});
+
+it("şifreleme bu cihazda çalışıyorsa kilit açma süresini gösterir", async () => {
+  renderApp();
+  expect(await screen.findByText("Bu cihazda çalışıyor")).toBeDefined();
+  expect(screen.getByText(/^0,93/)).toBeDefined();
+});
+
+it("şifreleme bu cihazda çalışmıyorsa bunu gösterir", async () => {
+  vi.mocked(checkEncryption).mockRejectedValue(new Error("bellek yetmedi"));
+  renderApp();
+  expect(await screen.findByText("Bu cihazda çalışmıyor")).toBeDefined();
+  expect(screen.queryByText("Kilit açma süresi")).toBeNull();
 });
 
 it("seçilen dil bir sonraki açılışta da kalır", async () => {

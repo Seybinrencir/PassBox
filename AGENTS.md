@@ -4,14 +4,16 @@ Bu dosya projenin tek planıdır; depoda çalışan herkes ve her kod ajanı iç
 
 ## Durum
 
-**Aşama 1 (Altyapı) 2026-12-19'da kapandı, sırada Aşama 2 (Şifreleme motoru) var.** Aşama 1'in bitiş testleri yerelde ve GitHub Actions'ta `scripts/smoke_test.py` ile, gerçek sunucuda elle denetlendi. Sunucudan gelen çıktıda yalnızca `beat`'in `healthy` durumu yoktu; proje sahibi aşamayı bu haliyle kapattı, Aşama 2'ye başlarken `docker compose ps` ile bakılacak.
+**Aşama 2 (Şifreleme motoru) 2026-12-20'de başladı.** Proje sahibi veri biçimini ([docs/crypto.md](docs/crypto.md)) aynı gün onayladı. Modül yazıldı, bitiş testleri yerelde geçiyor. Kalanlar: Argon2id süresinin gerçek bir telefonda ölçümü ve GitHub Actions.
+
+Aşama 1 (Altyapı) 2026-12-19'da kapandı. Bitiş testleri yerelde ve GitHub Actions'ta `scripts/smoke_test.py` ile, gerçek sunucuda elle denetlendi. Proje sahibi 2026-12-20'de sunucudaki servislerin hepsinin `healthy` olduğunu bildirdi.
 
 Bir aşama, bitiş testlerinin hepsi geçince biter. Proje sahibi onaylamadan sonraki aşamaya geçilmez.
 
 | Aşama | Sonuç | Durum |
 | --- | --- | --- |
 | 1. Altyapı | Boş uygulama sunucuda HTTPS ile açılır | Bitti (2026-12-19) |
-| 2. Şifreleme motoru | Anahtar türetme, kayıt şifreleme ve kurtarma testlerden geçer | Başlamadı |
+| 2. Şifreleme motoru | Anahtar türetme, kayıt şifreleme ve kurtarma testlerden geçer | Sürüyor |
 | 3. Hesap ve oturum | Kullanıcı davetle kaydolur, giriş yapar, kasasını açar | Başlamadı |
 | 4. Kasa | Beş kayıt türü eklenir, düzenlenir, aranır | Başlamadı |
 | 5. Hesap güvenliği | 2FA, parola değiştirme, kurtarma ve oturum yönetimi çalışır | Başlamadı |
@@ -192,6 +194,7 @@ Zaten kayıtlı bir e-postayla yapılan deneme aynı yanıtı alır. Durum yaln�
 - HTTPS'i PassBox yerine bir proxy sonlandırıyorsa, o proxy'yi yöneten kişi de aynı konumdadır.
 - Sunucu e-postaları, kayıt sayısını, yaklaşık kayıt boyutlarını ve işlem saatlerini görür.
 - Sunucu bir kaydı silebilir ya da eski içeriği eski `revision` değeriyle birlikte geri getirebilir; tarayıcı bunu fark etmez.
+- Master Password ya da Recovery Key değişince VEK aynı kalır. Eskisini ve o günden kalma bir veritabanı kopyasını ele geçiren kişi, sonradan eklenenler dahil eline geçen her kaydı açar.
 - Tarayıcılar HSTS'i IP adreslerine uygulamaz. IP ile kurulan PassBox hep `https://` ile açılmalıdır.
 - Cookie'ler porta göre ayrılmaz. Aynı adresin başka bir portundaki HTTPS uygulaması PassBox'un oturum cookie'sini alabilir.
 - JavaScript belleği kesin olarak temizlenemez. Anahtar baytları sıfırlanır, ama parola metninin kopyaları bir süre bellekte kalabilir.
@@ -303,24 +306,24 @@ Bitiş testleri:
 
 Sonuç: arayüzden bağımsız, testleri yazılmış bir `crypto` modülü.
 
-- [ ] Önce `docs/crypto.md`: bayt düzeyinde veri biçimi, etiketler, AAD, test vektörleri
-- [ ] Argon2id Web Worker içinde; KDF alt ve üst sınırları, NFKC
-- [ ] HKDF ile giriş anahtarı ve KEK ayrımı
-- [ ] VEK üretimi; KEK ve kurtarma anahtarıyla ayrı ayrı şifreleme
-- [ ] Kayıt şifreleme ve çözme; kasa, kayıt, `version` ve `revision` AAD olarak
-- [ ] Recovery Key: kolay okunan gruplar, yazım hatasını yakalayan denetim karakteri
-- [ ] Beş kayıt türü ve klasör için Zod şemaları
-- [ ] Argon2id süresinin masaüstünde ve gerçek bir telefonda ölçümü
-- [ ] Web Crypto'nun modül dışından çağrılmasını engelleyen ESLint kuralı
+- [x] Önce `docs/crypto.md`: bayt düzeyinde veri biçimi, etiketler, AAD, test vektörleri
+- [x] Argon2id Web Worker içinde; KDF alt ve üst sınırları, NFKC
+- [x] HKDF ile giriş anahtarı ve KEK ayrımı
+- [x] VEK üretimi; KEK ve kurtarma anahtarıyla ayrı ayrı şifreleme
+- [x] Kayıt şifreleme ve çözme; kasa, kayıt, `version` ve `revision` AAD olarak
+- [x] Recovery Key: kolay okunan gruplar, yazım hatasını yakalayan denetim karakteri
+- [x] Beş kayıt türü ve klasör için Zod şemaları
+- [ ] Argon2id süresinin masaüstünde ve gerçek bir telefonda ölçümü; süreyi durum sayfası gösterir
+- [x] Web Crypto'nun modül dışından çağrılmasını engelleyen ESLint kuralı
 
-Dosyalar: `frontend/src/crypto/` altında `kdf.worker.ts`, `kdf.ts`, `keys.ts`, `items.ts`, `recovery.ts`, `schema.ts` ve testleri; `docs/crypto.md`
+Dosyalar: `frontend/src/crypto/` altında `kdf.worker.ts`, `kdf.ts`, `keys.ts`, `items.ts`, `recovery.ts`, `schema.ts`, ortak `primitives.ts`, `encoding.ts`, `error.ts` ve testleri; `backend/tests/test_crypto_vectors.py`; `docs/crypto.md`
 
 Bitiş testleri:
 
-- [ ] Argon2id sonucu argon2-cffi ile, HKDF sonucu RFC 5869 örnekleriyle aynıdır.
-- [ ] Yanlış parola, değiştirilmiş veri, başka kayda taşınmış veri ve zayıflatılmış KDF ayarı reddedilir.
-- [ ] Birleşik ve ayrık yazılmış aynı Türkçe parola aynı anahtarı verir.
-- [ ] Master Password değişince eski kayıtlar açılır; Recovery Key de kasayı açar.
+- [x] Argon2id sonucu argon2-cffi ile, HKDF sonucu RFC 5869 örnekleriyle aynıdır.
+- [x] Yanlış parola, değiştirilmiş veri, başka kayda taşınmış veri ve zayıflatılmış KDF ayarı reddedilir.
+- [x] Birleşik ve ayrık yazılmış aynı Türkçe parola aynı anahtarı verir.
+- [x] Master Password değişince eski kayıtlar açılır; Recovery Key de kasayı açar.
 
 ### Aşama 3: Hesap ve oturum
 
@@ -418,7 +421,7 @@ Bitiş testleri:
 Sonuç: başka biri PassBox'u yalnızca README'yi izleyerek kurabilir.
 
 - [ ] Container'lar root olmayan kullanıcıyla, salt okunur dosya sistemiyle ve ek yetkisiz çalışır
-- [ ] CSP'ye Trusted Types; worker adresi için bir izin politikası, Zod için şemalardan önce yüklenen `jitless` ayarı gerekir
+- [ ] CSP'ye Trusted Types; worker adresi için bir izin politikası gerekir
 - [ ] Her gün `pg_dump`, `age` ile şifreleme, sunucu dışına kopya; 7 günlük ve 4 haftalık yedek
 - [ ] Yedeği açan özel anahtar sunucuda durmaz; `secrets/` dosyalarının ayrıca saklanması gerektiği belgelenir
 - [ ] `restore.sh` ve güncelleme adımları
