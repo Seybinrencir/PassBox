@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import secrets
 import uuid
@@ -9,11 +10,19 @@ from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
+from django.utils.encoding import punycode
 
 
 def normalize_email(email: str) -> str:
-    """Keeps different spellings of the same address from becoming two accounts."""
-    return email.strip().lower()
+    """Keeps different spellings of the same address from becoming two accounts.
+
+    A domain such as çiçek.com.tr also has an ASCII spelling, and Chrome sends that one whatever
+    the user typed. Without it, login would work in one browser and fail in another.
+    """
+    local_part, at, domain = email.strip().lower().rpartition("@")
+    with contextlib.suppress(UnicodeError):  # Not a domain name, the validator refuses it.
+        domain = punycode(domain)
+    return f"{local_part}{at}{domain}"
 
 
 class UserManager(BaseUserManager):

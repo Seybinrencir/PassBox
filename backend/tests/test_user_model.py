@@ -3,7 +3,7 @@ import uuid
 import pytest
 from django.db import IntegrityError
 
-from apps.accounts.models import User
+from apps.accounts.models import User, normalize_email
 
 from .conftest import create_user
 
@@ -29,3 +29,19 @@ def test_same_email_in_another_case_is_the_same_account():
 def test_database_rejects_uppercase_even_without_save():
     with pytest.raises(IntegrityError):
         User.objects.bulk_create([User(email="Ayse@example.com", kdf_params={})])
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        (" AYSE@Example.com", "ayse@example.com"),
+        ("ayse@Çiçek.com.tr", "ayse@xn--iek-1lab.com.tr"),
+        ("ayse@xn--iek-1lab.com.tr", "ayse@xn--iek-1lab.com.tr"),
+        # Not addresses. The validators refuse them, normalizing must not fail before that.
+        ("ayse", "ayse"),
+        ("ayse@example..com", "ayse@example..com"),
+        ("", ""),
+    ],
+)
+def test_every_spelling_of_an_address_is_stored_the_same_way(typed, stored):
+    assert normalize_email(typed) == stored
