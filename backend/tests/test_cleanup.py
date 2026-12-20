@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Invite, PendingRegistration
 from apps.instance.tasks import cleanup
+from config.celery import app as celery_app
 
 pytestmark = pytest.mark.django_db
 
@@ -19,3 +20,11 @@ def test_deletes_only_what_has_expired():
     cleanup()
     assert Session.objects.get().session_key == "new"
     assert PendingRegistration.objects.get().data == {"name": "new"}
+
+
+def test_every_scheduled_task_exists():
+    """Beat would send a misspelled name every day, and only the log of the worker would tell."""
+    celery_app.loader.import_default_modules()
+    scheduled = {entry["task"] for entry in celery_app.conf.beat_schedule.values()}
+    assert "apps.instance.tasks.cleanup" in scheduled
+    assert scheduled <= set(celery_app.tasks)
