@@ -1,5 +1,5 @@
-# HTTPS'i aynı sunucudaki başka bir proxy sağlıyorsa docker-compose.yml ile birlikte kullanılır;
-# .env içindeki COMPOSE_FILE satırı ikisini birleştirir.
+# Used together with docker-compose.yml if another proxy on the same server provides HTTPS; the
+# COMPOSE_FILE line in .env combines the two.
 services:
   nginx:
     ports: !override

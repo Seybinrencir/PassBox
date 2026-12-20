@@ -1,4 +1,4 @@
-# Gizli değerler ve kuruluma özel ayarlar
+# Secret values and settings of this installation
 .env
 secrets/*
 !secrets/.gitkeep
@@ -10,14 +10,14 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Arayüz
+# Frontend
 node_modules/
 dist/
 coverage/
 test-results/
 playwright-report/
 
-# Araçlar
+# Tools
 .DS_Store
 .idea/
 .vscode/

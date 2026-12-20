@@ -1,4 +1,4 @@
-# scripts/smoke_test.py için: Let's Encrypt'in yerini Pebble, SMTP sunucusunun yerini Mailpit alır.
+# For scripts/smoke_test.py: Pebble replaces Let's Encrypt and Mailpit replaces the SMTP server.
 services:
   nginx:
     environment:
@@ -10,7 +10,7 @@ services:
         target: /run/pebble-ca.pem
         read_only: true
     networks:
-      # Pebble, gerçek Let's Encrypt gibi bu adrese 80 portundan bağlanır.
+      # Like the real Let's Encrypt, Pebble connects to this address on port 80.
       public:
         ipv4_address: 10.213.77.10
         aliases: [passbox.test]
@@ -53,7 +53,7 @@ configs:
         "httpPort": 80,
         "tlsPort": 443,
         "profiles": {
-          "classic": {"description": "90 gün", "validityPeriod": 7776000},
-          "shortlived": {"description": "160 saat", "validityPeriod": 576000}
+          "classic": {"description": "90 days", "validityPeriod": 7776000},
+          "shortlived": {"description": "160 hours", "validityPeriod": 576000}
         }
       }}

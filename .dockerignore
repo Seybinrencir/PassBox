@@ -1,4 +1,4 @@
-# nginx imajının derleme bağlamı depo köküdür; yalnızca gerekenler girer.
+# The build context of the nginx image is the repository root; only what it needs is included.
 *
 !frontend
 !nginx

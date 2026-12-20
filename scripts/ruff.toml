@@ -1,5 +1,5 @@
 extend = "../backend/pyproject.toml"
-# Betikler, Ubuntu 24.04'ün kendi Python'uyla da çalışır.
+# The scripts also run with the Python that comes with Ubuntu 24.04.
 target-version = "py312"
 
 [lint]

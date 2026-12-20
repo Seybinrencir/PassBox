@@ -1,4 +1,4 @@
-# PASSBOX_TLS=own: sertifikayı entrypoint.d/17-own-certificate.sh üretir.
+# PASSBOX_TLS=own: entrypoint.d/17-own-certificate.sh creates the certificate.
 
 include /etc/nginx/snippets/tls.conf;
 
@@ -15,13 +15,13 @@ server {
     ssl_certificate /var/lib/passbox/own/${PASSBOX_HOST}/server.crt;
     ssl_certificate_key /var/lib/passbox/own/${PASSBOX_HOST}/server.key;
 
-    # Adresi https:// yazmadan giren kişi hata sayfası yerine PassBox'u görsün.
+    # Someone who enters the address without https:// sees PassBox instead of an error page.
     error_page 497 =301 https://${PASSBOX_AUTHORITY}$request_uri;
 
     if ($host != "${PASSBOX_HOST}") {
         return 421;
     }
 
-    # HSTS bilerek yok: CA'yı cihazına eklememiş kişi uyarıyı geçip sayfayı açamazdı.
+    # No HSTS on purpose: without the CA on their device, people could not get past the warning.
     include /etc/nginx/snippets/app.conf;
 }
