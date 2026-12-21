@@ -2,6 +2,7 @@
 
 import base64
 import logging
+import uuid
 
 from rest_framework import authentication, exceptions, serializers
 from rest_framework.request import Request
@@ -64,18 +65,34 @@ class Base64Field(serializers.CharField):
         super().__init__(trim_whitespace=False, **kwargs)
         self.length = length
 
+    def accepts(self, size: int) -> bool:
+        return size == self.length
+
     def to_internal_value(self, data) -> str:
         text = super().to_internal_value(data)
         try:
             value = base64.b64decode(text, validate=True)
         except ValueError:
             self.fail("invalid")
-        if len(value) != self.length or base64.b64encode(value).decode() != text:
+        if not self.accepts(len(value)) or base64.b64encode(value).decode() != text:
             self.fail("invalid")
         return text
 
 
-def validated(serializer_class: type[serializers.Serializer], request: Request) -> dict:
-    serializer = serializer_class(data=request.data)
+class UuidField(serializers.UUIDField):
+    """Only the spelling that goes into the AAD (docs/crypto.md): lowercase, with dashes."""
+
+    def to_internal_value(self, data) -> uuid.UUID:
+        value = super().to_internal_value(data)
+        if str(value) != data:
+            self.fail("invalid", value=data)
+        return value
+
+
+def validated(
+    serializer_class: type[serializers.Serializer], request: Request, *, query: bool = False
+) -> dict:
+    """The data of the request body, or of the query string if `query` is set."""
+    serializer = serializer_class(data=request.query_params if query else request.data)
     serializer.is_valid(raise_exception=True)
     return serializer.validated_data
