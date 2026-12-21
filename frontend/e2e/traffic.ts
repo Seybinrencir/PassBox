@@ -26,12 +26,15 @@ async function record(request: Request): Promise<SentRequest> {
   return { url: request.url(), bytes: Buffer.concat([Buffer.from(head), body]), body: body.toString() };
 }
 
-/** All headers, the cookies included. Only the basic ones if the page was closed too early. */
+/**
+ * All headers, the cookies included. Only the basic ones, which the page set itself, if the page
+ * was closed too early or the browser never reports the rest. Chromium does not for the script of
+ * the password strength worker, whose answer goes to the worker. WebKit reports a page twice if its
+ * address has a # part and the server sends a Cross-Origin-Opener-Policy; the first report never
+ * gets all headers, the second one does.
+ */
 async function headersOf(request: Request): Promise<Record<string, string>> {
   const complete = request.allHeaders().catch(() => request.headers());
-  if (request.resourceType() !== "document") return complete;
-  // WebKit reports a page twice if its address has a # part and the server sends a
-  // Cross-Origin-Opener-Policy. The first report never gets all headers, the second one does.
   return Promise.race([complete, after(5000, request.headers(), { ref: false })]);
 }
 

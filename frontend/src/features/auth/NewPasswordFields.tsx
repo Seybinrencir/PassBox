@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { PasswordField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
 import { FormError } from "../../i18n/errors";
+import type { MessageKey } from "../../i18n/messages";
 import { PasswordChecker, type PasswordProblem } from "./passwordCheck";
 
 type Verdict = PasswordProblem | "good";
@@ -46,15 +47,22 @@ export function useNewPassword(email: string) {
 export function NewPasswordFields({
   onType,
   verdict,
-}: Pick<ReturnType<typeof useNewPassword>, "onType" | "verdict">) {
+  label = "field.masterPassword",
+  repeatLabel = "newPassword.repeat",
+  autoFocus = true,
+}: Pick<ReturnType<typeof useNewPassword>, "onType" | "verdict"> & {
+  label?: MessageKey;
+  repeatLabel?: MessageKey;
+  autoFocus?: boolean;
+}) {
   const { t } = useI18n();
   return (
     <>
       <PasswordField
         name="password"
-        label={t("field.masterPassword")}
+        label={t(label)}
         autoComplete="new-password"
-        autoFocus
+        autoFocus={autoFocus}
         onChange={(event) => {
           onType(event.target.value);
         }}
@@ -66,7 +74,7 @@ export function NewPasswordFields({
       />
       <PasswordField
         name="repeated"
-        label={t("newPassword.repeat")}
+        label={t(repeatLabel)}
         autoComplete="new-password"
       />
     </>

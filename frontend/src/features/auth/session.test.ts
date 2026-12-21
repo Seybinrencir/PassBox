@@ -174,6 +174,26 @@ it("another user who logs in in one tab closes the vault in the others", async (
   });
 });
 
+it("shows the account as the server has it after a change, and locks the other tabs", async () => {
+  const [first, second] = [await openUnlockedTab(), await openUnlockedTab()];
+  const changed = { ...account, kdf_salt: "new salt" };
+  vi.mocked(api.getAccount).mockResolvedValue(changed);
+  await first.accountChanged();
+  // The vault key stays the same, so this tab keeps it.
+  expect(first.getSession()).toEqual({ status: "unlocked", account: changed, vault });
+  await vi.waitFor(() => {
+    expect(second.getSession()).toEqual({ status: "locked", account: changed });
+  });
+});
+
+it("asks the server again if the changed account cannot be read", async () => {
+  const tab = await openUnlockedTab();
+  vi.mocked(api.getAccount).mockRejectedValue(new ApiError("network"));
+  await tab.accountChanged();
+  // The vault would ask for the new password with the old settings.
+  expect(tab.getSession().status).toBe("unreachable");
+});
+
 it("closes the vault at logout even if the server cannot be reached", async () => {
   const tab = await openUnlockedTab();
   vi.mocked(api.logOut).mockRejectedValue(new ApiError("network"));

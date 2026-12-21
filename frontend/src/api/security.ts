@@ -1,3 +1,5 @@
+import type { KdfSettings } from "../crypto/kdf";
+import type { VaultKeyCopy } from "../crypto/keys";
 import { request } from "./client";
 
 /** Where the user is logged in. The browser and the system are null if the server does not know. */
@@ -26,6 +28,17 @@ export interface EventPage {
   events: HistoryEvent[];
   /** Where the next page starts, null after the last one. */
   next: string | null;
+}
+
+/** A new Master Password. `auth_key` is derived from the old one, the rest from the new one. */
+export interface PasswordChange extends KdfSettings {
+  auth_key: string;
+  new_auth_key: string;
+  vault_key: VaultKeyCopy;
+}
+
+export async function changePassword(change: PasswordChange): Promise<void> {
+  await request("POST", "account/password/", change);
 }
 
 export async function listSessions(): Promise<SessionInfo[]> {

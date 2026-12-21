@@ -8,6 +8,7 @@ import { errorText } from "../../i18n/errors";
 import { InvitePage } from "../admin/InvitePage";
 import { useSessionStore } from "../auth/sessionContext";
 import { HistoryPage } from "../security/HistoryPage";
+import { PasswordPage } from "../security/PasswordPage";
 import { SecurityPage } from "../security/SecurityPage";
 import { SessionsPage } from "../security/SessionsPage";
 import { EditItem, NewItem, NewItemMenu } from "./ItemForm";
@@ -60,6 +61,7 @@ export function VaultPage({ account, vault }: { account: Account; vault: Unlocke
           />
           <Route path="items/:id/edit" element={<EditItem />} />
           <Route path="security" element={<SecurityPage />} />
+          <Route path="security/password" element={<PasswordPage account={account} />} />
           <Route path="security/sessions" element={<SessionsPage />} />
           <Route path="security/history" element={<HistoryPage />} />
           {account.is_admin && <Route path="invite" element={<InvitePage />} />}

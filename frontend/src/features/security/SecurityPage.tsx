@@ -9,14 +9,19 @@ export function SecurityPage() {
   return (
     <Page title={t("security.title")}>
       <div className="mt-6 divide-y divide-line border-y border-line">
+        <Section title={t("field.masterPassword")} text={t("security.password.text")}>
+          <ButtonLink to="/security/password" look="secondary" size="small">
+            {t("security.password.open")}
+          </ButtonLink>
+        </Section>
         <Section title={t("sessions.title")} text={t("security.sessions.text")}>
           <ButtonLink to="/security/sessions" look="secondary" size="small">
-            {t("security.show")}
+            {t("security.sessions.open")}
           </ButtonLink>
         </Section>
         <Section title={t("history.title")} text={t("security.history.text")}>
           <ButtonLink to="/security/history" look="secondary" size="small">
-            {t("security.show")}
+            {t("security.history.open")}
           </ButtonLink>
         </Section>
       </div>

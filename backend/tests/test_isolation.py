@@ -30,6 +30,7 @@ PUBLIC = {
 FOR_USERS = {
     "auth/logout/": "POST",
     "account/": "GET",
+    "account/password/": "POST",
     "account/sessions/": "GET, DELETE",
     "account/audit/": "GET",
     "vaults/": "GET",

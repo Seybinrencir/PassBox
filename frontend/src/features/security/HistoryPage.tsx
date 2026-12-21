@@ -3,7 +3,7 @@ import { getHistory, type EventPage, type HistoryEvent } from "../../api/securit
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
-import { messages, type MessageKey } from "../../i18n/messages";
+import { isMessageKey, type MessageKey } from "../../i18n/messages";
 import { BackLink } from "../vault/BackLink";
 import { useDescribe } from "./device";
 import { Loading } from "./Loading";
@@ -57,7 +57,7 @@ export function HistoryPage() {
 function eventText(event: string): MessageKey {
   const key = `event.${event}`;
   // An event that a newer server knows and this interface does not.
-  return Object.hasOwn(messages.en, key) ? (key as MessageKey) : "event.other";
+  return isMessageKey(key) ? key : "event.other";
 }
 
 function EventRow({ event }: { event: HistoryEvent }) {
