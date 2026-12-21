@@ -180,7 +180,7 @@ An invite cannot be created for a registered address. A new invite replaces the 
 ### Login and unlocking
 
 1. The browser sends the email and receives the salt and the KDF settings. An unregistered email always gets the same fake salt.
-2. The browser derives the login key and sends it. If 2FA is on, the server then asks for a code: the six digits of the authenticator app or one of the backup codes. This step is valid for 5 minutes; after 5 wrong codes the login starts over, and the wrong codes count toward the lockout of the login.
+2. The browser derives the login key and sends it. If 2FA is on, the server then asks for a code: the six digits of the authenticator app or one of the backup codes. This step is valid for 5 minutes; after 5 wrong codes the login starts over, and the wrong codes count toward the lockout of the login. The browser keeps the KEK in memory only until the code is accepted, and drops it when the 5 minutes are over or the user goes back.
 3. The server opens the session and gives out the encrypted VEK only after that.
 4. The browser opens the VEK with the KEK and decrypts the items in memory.
 5. The VEK is wiped when the page is reloaded or left, or after 15 minutes without activity. The Master Password is then asked for again, even if the session continues. Locking or logging out in one tab locks the other tabs too.
@@ -190,6 +190,7 @@ An invite cannot be created for a registered address. A new invite replaces the 
 1. The server creates the TOTP secret, encrypts it with the key in `secrets/totp_key`, and the browser shows it as a QR code and as text.
 2. 2FA is on only after the first code of the authenticator app is confirmed. The server then gives 10 backup codes, which are shown once and work once each. A TOTP code that was accepted once is not accepted again.
 3. The backup codes do not depend on `secrets/totp_key`: if the key is lost, the user logs in with a backup code and sets 2FA up again.
+4. `web` does not start without a valid `secrets/totp_key`. `worker` and `beat` do not get the key.
 
 ### Confirming with the Master Password
 
@@ -199,13 +200,13 @@ Turning 2FA on or off and renewing the Recovery Key need the Master Password aga
 
 1. The browser opens the VEK with the old password and encrypts it again with the KEK derived from the new password. A wrong old password does not open the VEK, so nothing is sent.
 2. The server verifies the old login key and writes the new values in a single database transaction.
-3. All other sessions are closed. The items are not encrypted again, and the Recovery Key stays valid. The new password gets a new salt and the current default KDF settings.
+3. All other sessions are closed, and the other tabs of the same browser lock, because they would unlock with the old settings. The items are not encrypted again, and the Recovery Key stays valid. The new password gets a new salt and the current default KDF settings.
 
 ### Recovery
 
-1. The user enters their email and the Recovery Key. If email is set up, the code sent to their address is asked for as well, and if 2FA is on, its code too. The request that sends the code answers the same for every address; only the worker looks the address up, and it sends a code only to a registered one.
-2. The server confirms the verification key and gives out the recovery copy of the VEK. Wrong Recovery Keys and wrong 2FA codes count toward the lockout of the login.
-3. Within 15 minutes, the user chooses a new Master Password and gets a new Recovery Key. The old ones become invalid, 2FA stays as it was, all sessions are closed, and the browser that completed the recovery is logged in with the new password.
+1. The user enters their email and the Recovery Key. If email is set up, the code sent to their address is asked for as well, and if 2FA is on, its code too. The request that sends the code answers the same for every address; only the worker looks the address up, and it sends a code only to a registered one. A code is valid for 15 minutes and 5 attempts, and an address has at most 3 at a time.
+2. The server checks the emailed code, the verification key and the 2FA code, and gives out the recovery copy of the VEK only when all of them are right. Wrong Recovery Keys and wrong 2FA codes count toward the lockout of the login. Whoever was logged in in that browser is logged out.
+3. Within 15 minutes, the user chooses a new Master Password and gets a new Recovery Key; nothing changes on the server until they confirm that they saved it. Then the old ones become invalid, 2FA stays as it was, all sessions are closed, and the browser that completed the recovery is logged in with the new password.
 
 The admin can reset the 2FA of a user who has lost both the 2FA device and the backup codes. This is written to the user's security history, and the user is also notified if email is set up. The admin cannot open the vault this way; login still needs the Master Password.
 
@@ -416,16 +417,16 @@ Exit tests:
 
 Result: the user turns on 2FA, changes their password, recovers their account and manages their sessions.
 
-- [ ] TOTP 2FA: QR code, confirmation of the first code, 10 backup codes. Turning it on and off needs the Master Password
-- [ ] The TOTP secret is encrypted with the key in `secrets/totp_key`, which `setup.sh` creates and only `web` sees; a used code is not accepted a second time
-- [ ] After 5 failures in the TOTP step, login starts over; these failures count toward the login lockout too
-- [ ] The Master Password changes in a single transaction; other sessions are closed
-- [ ] Recovery with the Recovery Key, then a new Recovery Key; with an additional code if email is set up. The Recovery Key can also be renewed from the account, with the Master Password
-- [ ] Session list, closing sessions one by one and all at once
-- [ ] Security history: logins, new devices, password change, Recovery Key renewal, recovery, 2FA turned on and off, closed sessions. If email is set up, the user is also notified of a new device, a password change, a recovery and 2FA being turned off
-- [ ] The report on weak and reused passwords is computed only in the browser
+- [x] TOTP 2FA: QR code, confirmation of the first code, 10 backup codes. Turning it on and off needs the Master Password
+- [x] The TOTP secret is encrypted with the key in `secrets/totp_key`, which `setup.sh` creates and only `web` sees; a used code is not accepted a second time
+- [x] After 5 failures in the TOTP step, login starts over; these failures count toward the login lockout too
+- [x] The Master Password changes in a single transaction; other sessions are closed
+- [x] Recovery with the Recovery Key, then a new Recovery Key; with an additional code if email is set up. The Recovery Key can also be renewed from the account, with the Master Password
+- [x] Session list, closing sessions one by one and all at once
+- [x] Security history: logins, new devices, password change, Recovery Key renewal, recovery, 2FA turned on and off, closed sessions. If email is set up, the user is also notified of a new device, a password change, a recovery and 2FA being turned off
+- [x] The report on weak and reused passwords is computed only in the browser: the passwords of logins, SSH and databases and the passphrases of SSH keys; a zxcvbn score under 3 is weak
 
-Files: `backend/apps/security/`, `backend/apps/audit/`, `backend/tests/test_isolation.py`, `frontend/src/api/`, `frontend/src/features/security/`, `frontend/e2e/security.spec.ts`, `frontend/e2e/recovery.spec.ts`, `scripts/setup.sh`, `docker-compose.yml`
+Files: `backend/apps/security/`, `backend/apps/audit/`, `backend/apps/accounts/`, `backend/tests/test_isolation.py`, `frontend/src/api/`, `frontend/src/features/security/`, `frontend/src/features/auth/`, `frontend/e2e/security.spec.ts`, `frontend/e2e/recovery.spec.ts`, `frontend/e2e/totp.ts`, `scripts/setup.sh`, `scripts/smoke_test.py`, `docker-compose.yml`
 
 Exit tests:
 
@@ -540,3 +541,4 @@ The following were not in the first text of the plan; they were worked into the 
 - With email, the account being created only after the code: an unverified account would have shown through `prelogin` and login whether an address is registered
 - Item IDs that are unique only within their vault, so an ID that another vault uses is neither refused nor revealed; the current item in the 409 answer; a search that ignores accents
 - The QR code drawn in the browser with uqr; the TOTP key in its own `secrets/totp_key` file; the Master Password asked for again to turn 2FA on or off and to renew the Recovery Key; a new device being a browser and operating system family that the account has not used before
+- The browser keeping the KEK only while the server waits for the 2FA code; `web` refusing to start without `secrets/totp_key`; the other tabs locking after a password change; the limits of the emailed recovery code; the recovery copy of the VEK given out only after every check; a zxcvbn score under 3 counting as weak in the password report

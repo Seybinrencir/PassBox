@@ -6,7 +6,7 @@ A multi-user password manager that you run on your own server. Items are encrypt
 
 ## Status
 
-So far you can install PassBox, register with an invite, log in and unlock your vault, and keep logins, API keys, SSH access, databases and secure notes in it, in folders and with favorites. Two-factor authentication, password change, recovery and the admin panel come in the next phases. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
+So far you can install PassBox, register with an invite, log in and unlock your vault, and keep logins, API keys, SSH access, databases and secure notes in it, in folders and with favorites. You can also turn on two-step verification, change your Master Password, recover your account with the Recovery Key, close your sessions on other devices, read your security history and find weak and reused passwords. The admin panel comes in the next phase. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
 
 ## Installation
 
