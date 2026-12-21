@@ -49,8 +49,15 @@ export async function getKdfSettings(email: string): Promise<KdfSettings> {
   return (await request("POST", "auth/prelogin/", { email })) as KdfSettings;
 }
 
-export async function logIn(email: string, authKey: string): Promise<void> {
-  await request("POST", "auth/login/", { email, auth_key: authKey });
+/** True if the server asks for a 2FA code before it opens the session. */
+export async function logIn(email: string, authKey: string): Promise<boolean> {
+  const answer = await request("POST", "auth/login/", { email, auth_key: authKey });
+  return (answer as { two_factor?: boolean } | null)?.two_factor === true;
+}
+
+/** A code of the authenticator app, or a backup code. */
+export async function sendTwoFactorCode(code: string): Promise<void> {
+  await request("POST", "auth/2fa/", { code });
 }
 
 export async function logOut(): Promise<void> {

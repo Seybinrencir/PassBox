@@ -23,7 +23,7 @@ it("a new account can log in, unlock and recover with what the server has stored
   vi.mocked(api.getVault).mockResolvedValue({ id: data.vault_id, key: master });
   vi.mocked(api.logIn).mockImplementation((_email, key) =>
     key === data.auth_key
-      ? Promise.resolve()
+      ? Promise.resolve(false)
       : Promise.reject(new ApiError("invalid_credentials", 400)),
   );
 

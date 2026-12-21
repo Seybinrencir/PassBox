@@ -1,10 +1,13 @@
+from axes.handlers.proxy import AxesProxyHandler
 from django.contrib import auth
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.signals import user_login_failed
 from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,6 +19,8 @@ from config.api import ApiError, validated
 from .confirm import confirm_password
 from .devices import describe
 from .keys import replace_recovery_key, replace_vault_key
+from .lockout import lockout_response
+from .login import MAX_FAILURES, end_pending_login, pending_login
 from .models import BackupCode, TotpDevice, UserSession
 from .serializers import (
     CodeSerializer,
@@ -23,8 +28,55 @@ from .serializers import (
     PasswordChangeSerializer,
     RecoveryKeySerializer,
 )
-from .sessions import close_sessions, keep_session
-from .totp import confirmed_device, new_backup_codes, start_setup, use_totp_code
+from .sessions import close_sessions, keep_session, open_session
+from .totp import (
+    confirmed_device,
+    new_backup_codes,
+    start_setup,
+    use_backup_code,
+    use_totp_code,
+)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def two_factor_login(request: Request) -> Response:
+    """The code after the login key: one of the app or a backup code. Wrong codes count toward
+    the lockout of the login, and after five of them the login starts over."""
+    code = validated(CodeSerializer, request)["code"]
+    # The original request, because django-axes and the middleware do not see DRF's wrapper.
+    original = request._request
+    found = pending_login(original)
+    if found is None:
+        raise ApiError("two_factor_expired")
+    user, pending = found
+    credentials = {"email": user.email}
+    if AxesProxyHandler.is_locked(original, credentials):
+        return lockout_response(original, None, credentials)
+    device = confirmed_device(user)
+    if device is None:
+        # Turned off meanwhile, for example by the admin: the next login needs no code.
+        end_pending_login(original)
+        raise ApiError("two_factor_expired")
+
+    backup = False
+    accepted = use_totp_code(device, code)
+    if not accepted:
+        accepted = backup = use_backup_code(user, code)
+    if not accepted:
+        user_login_failed.send(__name__, credentials=credentials, request=original)
+        pending["failures"] += 1
+        if pending["failures"] >= MAX_FAILURES:
+            end_pending_login(original)
+            raise ApiError("two_factor_expired")
+        original.session.modified = True
+        raise ApiError("code_invalid")
+
+    end_pending_login(original)
+    open_session(original, user)
+    if backup:
+        record(request, user, Event.BACKUP_CODE_USED)
+    return Response(status=204)
 
 
 def lock_and_confirm(request: Request, auth_key: str) -> None:

@@ -26,6 +26,7 @@ PUBLIC = {
     "auth/register/": "POST",
     "auth/verify-email/": "POST",
     "auth/login/": "POST",
+    "auth/2fa/": "POST",
 }
 FOR_USERS = {
     "auth/logout/": "POST",

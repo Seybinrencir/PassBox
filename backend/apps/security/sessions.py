@@ -15,7 +15,8 @@ def open_session(request: HttpRequest, user, *, event: Event | None = None) -> U
     if event is None:
         # Before the login is written, which would make every device a known one.
         event = Event.NEW_DEVICE if is_new_device(user, request) else Event.LOGIN
-    auth.login(request, user)
+    # Named, because after the 2FA step or a recovery the user does not come from authenticate().
+    auth.login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     # login() keeps the key if this user was logged in already, and drops it without a new one if
     # someone else was. Either way the session gets a new key, which is saved at once.
     request.session.cycle_key()

@@ -15,6 +15,7 @@ api = [
     path("auth/register/", accounts.register),
     path("auth/verify-email/", accounts.verify_email),
     path("auth/login/", accounts.login),
+    path("auth/2fa/", security.two_factor_login),
     path("auth/logout/", accounts.logout),
     path("account/", accounts.account),
     path("account/password/", security.change_password),

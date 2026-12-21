@@ -12,6 +12,7 @@ from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.security.login import start_pending_login
 from apps.security.sessions import open_session
 from apps.security.totp import backup_codes_left, confirmed_device
 from config.api import ApiError, validated
@@ -124,6 +125,10 @@ def login(request: Request) -> Response:
     user = auth.authenticate(request._request, email=data["email"], password=data["auth_key"])
     if user is None:
         raise ApiError("invalid_credentials")
+    if confirmed_device(user):
+        # Only a right login key gets here, so this answer says nothing about unknown addresses.
+        start_pending_login(request._request, user)
+        return Response({"two_factor": True})
     open_session(request._request, user)
     return Response(status=204)
 

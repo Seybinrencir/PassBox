@@ -3,12 +3,21 @@ import { ApiError, onSessionEnd } from "../../api/client";
 import { deriveMasterKeys } from "../../crypto/kdf";
 import { openVault, type UnlockedVault } from "../../crypto/keys";
 import type { Kek } from "../../crypto/primitives";
+import { errorText } from "../../i18n/errors";
+import type { MessageKey } from "../../i18n/messages";
 import { startAutoLock } from "./autoLock";
 
 export type Session =
-  | { status: "loading" | "unreachable" | "loggedOut" }
+  | { status: "loading" | "unreachable" }
+  /** The notice says why a login that was under way has ended. */
+  | { status: "loggedOut"; notice?: MessageKey }
+  /** The login key was right, and the server waits for a 2FA code. */
+  | { status: "twoFactor"; email: string }
   | { status: "locked"; account: api.Account }
   | { status: "unlocked"; account: api.Account; vault: UnlockedVault };
+
+/** As long as the server waits for the code. */
+const codeTime = 5 * 60_000;
 
 /** What tabs tell each other: close the vault, or ask the server who is logged in. */
 type TabMessage = "lock" | "changed";
@@ -18,6 +27,8 @@ export class SessionStore {
   #session: Session = { status: "loading" };
   // Goes up whenever the vault has to be closed, so that an unlock still running then is dropped.
   #closings = 0;
+  // While the server waits for the code. The vault opens with it once the code is right.
+  #waiting: { kek: Kek; timer: ReturnType<typeof setTimeout> } | null = null;
   #channel: BroadcastChannel | null = null;
   readonly #listeners = new Set<() => void>();
 
@@ -78,21 +89,59 @@ export class SessionStore {
   }
 
   async logIn(email: string, password: string): Promise<void> {
+    if (this.#session.status === "loggedOut" && this.#session.notice) {
+      this.#set({ status: "loggedOut" });
+    }
     const closings = this.#closings;
     const { authKey, kek } = await deriveMasterKeys(password, await api.getKdfSettings(email));
-    await api.logIn(email, authKey);
+    const needsCode = await api.logIn(email, authKey);
+    // Whoever was logged in before has been logged out.
     this.#tell("changed");
-    try {
-      const [account, vault] = await Promise.all([api.getAccount(), openOwnVault(kek)]);
-      if (closings === this.#closings) this.#set({ status: "unlocked", account, vault });
-      else await this.refresh();
-    } catch (error) {
-      // The password was right, so the lock screen could not explain this. The login form can.
-      this.#end();
-      await api.logOut().catch(() => undefined);
-      this.#tell("changed");
-      throw error;
+    if (!needsCode) {
+      await this.#openVault(kek, closings);
+    } else if (closings === this.#closings) {
+      this.#set({ status: "twoFactor", email });
+      this.#waiting = {
+        kek,
+        timer: setTimeout(() => {
+          this.#endLogin("error.two_factor_expired");
+        }, codeTime),
+      };
     }
+  }
+
+  /** Opens the vault once the server has accepted the code. */
+  async sendCode(code: string): Promise<void> {
+    const waiting = this.#waiting;
+    if (!waiting) return;
+    const closings = this.#closings;
+    try {
+      await api.sendTwoFactorCode(code);
+    } catch (error) {
+      const ended =
+        error instanceof ApiError && ["two_factor_expired", "locked_out"].includes(error.code);
+      // Wrong codes and lost connections can be tried again; the login page says why not these.
+      if (!ended) throw error;
+      if (closings === this.#closings) this.#endLogin(errorText(error));
+      return;
+    }
+    this.#tell("changed");
+    if (closings !== this.#closings) {
+      // The login was left meanwhile. The session is open, but the vault waits for the password.
+      await this.refresh();
+      return;
+    }
+    try {
+      await this.#openVault(waiting.kek, closings);
+    } catch (error) {
+      // This page is gone by now.
+      this.#set({ status: "loggedOut", notice: errorText(error) });
+    }
+  }
+
+  /** Back to the login page. The server forgets the login after five minutes by itself. */
+  cancelLogin(): void {
+    if (this.#session.status === "twoFactor") this.#endLogin();
   }
 
   async unlock(password: string): Promise<void> {
@@ -158,7 +207,32 @@ export class SessionStore {
     this.#set({ status: "loggedOut" });
   }
 
+  #endLogin(notice?: MessageKey): void {
+    // A code that is still on its way can open the session now, but not the vault.
+    this.#closings += 1;
+    this.#set(notice ? { status: "loggedOut", notice } : { status: "loggedOut" });
+  }
+
+  async #openVault(kek: Kek, closings: number): Promise<void> {
+    try {
+      const [account, vault] = await Promise.all([api.getAccount(), openOwnVault(kek)]);
+      if (closings === this.#closings) this.#set({ status: "unlocked", account, vault });
+      else await this.refresh();
+    } catch (error) {
+      // The password was right, so the lock screen could not explain this. The login page can.
+      this.#end();
+      await api.logOut().catch(() => undefined);
+      this.#tell("changed");
+      throw error;
+    }
+  }
+
   #set(session: Session): void {
+    if (session.status !== "twoFactor" && this.#waiting) {
+      clearTimeout(this.#waiting.timer);
+      // The KEK is not kept a moment longer than the login needs it.
+      this.#waiting = null;
+    }
     this.#session = session;
     for (const listener of this.#listeners) listener();
   }
