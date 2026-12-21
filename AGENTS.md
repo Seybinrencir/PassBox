@@ -4,7 +4,9 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 5 (Account security) is in progress.** The project owner approved starting it on 2026-12-21, together with four decisions: the QR code drawn in the browser, the TOTP key in its own secrets file, the Master Password asked for again before sensitive changes, and what counts as a new device. The details that were written into the plan for them wait for their approval.
+**Phase 6 (Admin panel) has not started.** It starts when the project owner approves it.
+
+Phase 5 (Account security) was completed on 2026-12-21. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An installation that is updated needs `sh scripts/setup.sh` once more, which creates `secrets/totp_key`.
 
 Phase 4 (Vault) was completed on 2026-12-21. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. On a laptop, a real installation unlocks a vault of 2,000 items and lists them in 2.1 to 3.4 seconds, depending on the browser, and a search answers in less than 0.4 seconds.
 
@@ -22,7 +24,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 2. Encryption engine | Key derivation, item encryption and recovery pass their tests | Done (2026-12-20) |
 | 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
 | 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
-| 5. Account security | 2FA, password change, recovery and session management work | In progress |
+| 5. Account security | 2FA, password change, recovery and session management work | Done (2026-12-21) |
 | 6. Admin panel | The admin manages users, invites and the system status | Not started |
 | 7. Release | Backups, hardening, documents and security tests are complete | Not started |
 
@@ -430,10 +432,10 @@ Files: `backend/apps/security/`, `backend/apps/audit/`, `backend/apps/accounts/`
 
 Exit tests:
 
-- [ ] With 2FA on, the encrypted VEK is not given out before the code is verified.
-- [ ] If a password change is cut off halfway, the old password keeps working.
-- [ ] After the password changes, requests from other devices are rejected.
-- [ ] After recovery, the old password and the old Recovery Key do not work; recovery does not bypass 2FA, whether email is set up or not.
+- [x] With 2FA on, the encrypted VEK is not given out before the code is verified.
+- [x] If a password change is cut off halfway, the old password keeps working.
+- [x] After the password changes, requests from other devices are rejected.
+- [x] After recovery, the old password and the old Recovery Key do not work; recovery does not bypass 2FA, whether email is set up or not.
 
 ### Phase 6: Admin panel
 
