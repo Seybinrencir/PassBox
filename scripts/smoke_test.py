@@ -591,10 +591,14 @@ def interface_works_in_a_browser(stack: Stack) -> str:
     mailpit = ""
     if stack.env["EMAIL_HOST"]:
         mailpit = f"http://127.0.0.1:{stack.published('mailpit', 8025)}"
-    web = stack.containers()["web"]["Name"]
+    containers = stack.containers()
+    web, db = containers["web"]["Name"], containers["db"]["Name"]
+    dump = ["docker", "exec", db, "pg_dump", "--username", "passbox", "passbox"]
     env = os.environ | {
         "PASSBOX_URL": stack.url,
-        "PASSBOX_MANAGE": json.dumps(["docker", "exec", web, "python", "manage.py"]),
+        # -i: the vault tests write thousands of items into the database through the input.
+        "PASSBOX_MANAGE": json.dumps(["docker", "exec", "-i", web, "python", "manage.py"]),
+        "PASSBOX_PG_DUMP": json.dumps(dump),
         "PASSBOX_MAILPIT": mailpit,
     }
     projects = [f"--project={browser}" for browser in stack.browsers]

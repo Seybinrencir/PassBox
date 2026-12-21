@@ -1,4 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import {
+  expectLockedVault,
+  expectOpenVault,
+  logIn,
+  password,
+  prepareRegistration,
+  register,
+  unlock,
+  wrongPassword,
+} from "./account";
 import {
   createAdminInvite,
   expireInvite,
@@ -10,50 +20,6 @@ import {
   sendsEmail,
 } from "./installation";
 import { contains, deriveKeys, recordRequests } from "./traffic";
-
-const password = "Çilek reçeli, yedi kavanoz";
-const wrongPassword = "Yanlış parola, beş harf";
-
-async function prepareRegistration(page: Page, link: string): Promise<string> {
-  await page.goto(link);
-  await page.getByLabel("Master Password", { exact: true }).fill(password);
-  await page.getByLabel("Repeat the Master Password").fill(password);
-  await page.getByRole("button", { name: "Continue" }).click();
-  const recoveryKey = await page.getByText(/^(\w{4}-){13}\w{4}$/).innerText();
-  await page.getByLabel("I have saved my Recovery Key").check();
-  await page.getByRole("button", { name: "Create account" }).click();
-  return recoveryKey;
-}
-
-/** Ends on the open vault and returns the Recovery Key. */
-async function register(page: Page, link: string, email: string): Promise<string> {
-  const recoveryKey = await prepareRegistration(page, link);
-  if (sendsEmail) {
-    await page.getByLabel("Verification code").fill(await readCode(email));
-    await page.getByRole("button", { name: "Verify" }).click();
-  }
-  await expectOpenVault(page);
-  return recoveryKey;
-}
-
-async function logIn(page: Page, email: string, typed: string): Promise<void> {
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Master Password").fill(typed);
-  await page.getByRole("button", { name: "Log in" }).click();
-}
-
-async function unlock(page: Page, typed: string): Promise<void> {
-  await page.getByLabel("Master Password").fill(typed);
-  await page.getByRole("button", { name: "Unlock" }).click();
-}
-
-async function expectOpenVault(page: Page): Promise<void> {
-  await expect(page.getByText("Your vault is open and empty")).toBeVisible();
-}
-
-async function expectLockedVault(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { name: "Your vault is locked" })).toBeVisible();
-}
 
 test("the search for secrets finds them in every encoding", () => {
   const secret = Buffer.from(password);
@@ -185,6 +151,7 @@ test("an admin invites someone, who does not become an admin", async ({ browser,
   const email = newEmail("admin");
   await register(page, createAdminInvite(email), email);
   const guest = newEmail("guest");
+  await page.getByRole("link", { name: "Invite someone" }).click();
   await page.getByLabel("Email").fill(guest);
   await page.getByRole("button", { name: "Create link" }).click();
   const link = await page.getByText(/\/register#\w+$/).innerText();
@@ -193,7 +160,7 @@ test("an admin invites someone, who does not become an admin", async ({ browser,
   const guestPage = await guestContext.newPage();
   await register(guestPage, link, guest);
   await expect(guestPage.getByText(guest)).toBeVisible();
-  await expect(guestPage.getByRole("heading", { name: "Invite someone" })).toHaveCount(0);
+  await expect(guestPage.getByRole("link", { name: "Invite someone" })).toHaveCount(0);
   await guestContext.close();
 
   await page.getByRole("button", { name: "Create link" }).click();
