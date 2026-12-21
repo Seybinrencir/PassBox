@@ -349,3 +349,34 @@ test("with two-step verification, the vault opens only after the code", async ({
   };
   expect(leaks(requests, secrets)).toEqual({});
 });
+
+test("the password report is made in the browser, and finds weak and reused passwords", async ({
+  context,
+  page,
+}) => {
+  const email = newEmail("report");
+  await register(page, createAdminInvite(email), email);
+  const shared = "Mavi bisiklet, kırk iki yokuş";
+  const addLogin = async (name: string, secret: string) => {
+    await page.getByRole("link", { name: "New item" }).click();
+    await page.getByRole("link", { name: /^Login/ }).click();
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByLabel("Password", { exact: true }).fill(secret);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "PassBox" }).click();
+  };
+  await addLogin("Forum", "123456");
+  await addLogin("Banka", shared);
+  await addLogin("E-posta", shared);
+
+  const sentRequests = recordRequests(context);
+  await openSecurity(page, "Check my passwords");
+  const weak = page.getByRole("region", { name: "Weak passwords: 1" });
+  await expect(weak.getByRole("link")).toHaveText(["Forum"]);
+  const reused = page.getByRole("region", { name: "Passwords used in more than one item: 1" });
+  await expect(reused.getByRole("link")).toHaveText(["Banka", "E-posta"]);
+  // Made from the items that the browser has already decrypted: not a single request.
+  const requests = await sentRequests();
+  expect(requests.filter(({ url }) => url.includes("/api/")).map(({ url }) => url)).toEqual([]);
+});
