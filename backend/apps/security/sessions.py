@@ -7,7 +7,9 @@ from django.http import HttpRequest
 from apps.audit.history import Event, is_new_device, record
 
 from .devices import client_of
+from .login import PENDING
 from .models import UserSession
+from .recovery import RECOVERY
 
 
 def open_session(request: HttpRequest, user, *, event: Event | None = None) -> UserSession:
@@ -17,6 +19,9 @@ def open_session(request: HttpRequest, user, *, event: Event | None = None) -> U
         event = Event.NEW_DEVICE if is_new_device(user, request) else Event.LOGIN
     # Named, because after the 2FA step or a recovery the user does not come from authenticate().
     auth.login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    # A session that is logged in waits for nothing.
+    for waiting in (PENDING, RECOVERY):
+        request.session.pop(waiting, None)
     # login() keeps the key if this user was logged in already, and drops it without a new one if
     # someone else was. Either way the session gets a new key, which is saved at once.
     request.session.cycle_key()

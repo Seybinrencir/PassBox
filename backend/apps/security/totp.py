@@ -128,6 +128,15 @@ def use_backup_code(user: User, typed: str) -> bool:
     return unused.update(used_at=timezone.now()) == 1
 
 
+def use_second_factor(device: TotpDevice, typed: str) -> str | None:
+    """Accepts a code of the app or a backup code once: "app" or "backup", or None if wrong."""
+    if use_totp_code(device, typed):
+        return "app"
+    if use_backup_code(device.user, typed):
+        return "backup"
+    return None
+
+
 def confirmed_device(user: User) -> TotpDevice | None:
     return TotpDevice.objects.filter(user=user, confirmed_at__isnull=False).first()
 

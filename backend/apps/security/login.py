@@ -14,14 +14,19 @@ PENDING_FOR = timedelta(minutes=5)
 MAX_FAILURES = 5
 
 
-def start_pending_login(request: HttpRequest, user: User) -> None:
-    """The session waits for the code. Until then it is not logged in, so no endpoint that needs
-    a session answers it, and the encrypted VEK is not given out."""
+def replace_session(request: HttpRequest) -> None:
+    """Before a step that leads to a login: whoever was logged in here is logged out, and the
+    session gets a new key either way."""
     if request.user.is_authenticated:
-        # Someone else was logged in here; a new login always replaces the session.
         auth.logout(request)
     else:
         request.session.cycle_key()
+
+
+def start_pending_login(request: HttpRequest, user: User) -> None:
+    """The session waits for the code. Until then it is not logged in, so no endpoint that needs
+    a session answers it, and the encrypted VEK is not given out."""
+    replace_session(request)
     request.session[PENDING] = {
         "user": str(user.pk),
         # If the password changes meanwhile, the old one does not lead to a session.

@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { PasswordField, TextField } from "../../components/TextField";
@@ -34,7 +35,12 @@ export function LoginPage() {
           autoComplete="current-password"
         />
       </Form>
-      <p className="mt-6 text-sm text-muted">{t("login.noAccount")}</p>
+      <p className="mt-6 text-sm">
+        <Link to="/recover" className="text-muted hover:text-ink">
+          {t("login.forgot")}
+        </Link>
+      </p>
+      <p className="mt-2 text-sm text-muted">{t("login.noAccount")}</p>
     </Page>
   );
 }

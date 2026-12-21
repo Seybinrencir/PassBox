@@ -139,6 +139,16 @@ export class SessionStore {
     }
   }
 
+  /** After a recovery, which has logged this browser in with the new Master Password. */
+  async recovered(vault: UnlockedVault): Promise<void> {
+    this.#closings += 1;
+    const closings = this.#closings;
+    this.#tell("changed");
+    const account = await api.getAccount();
+    if (closings === this.#closings) this.#set({ status: "unlocked", account, vault });
+    else await this.refresh();
+  }
+
   /** Back to the login page. The server forgets the login after five minutes by itself. */
   cancelLogin(): void {
     if (this.#session.status === "twoFactor") this.#endLogin();

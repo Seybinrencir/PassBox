@@ -47,16 +47,22 @@ class InviteTokenSerializer(serializers.Serializer):
     invite = serializers.CharField(max_length=64)
 
 
-class RegistrationSerializer(InviteTokenSerializer, KdfSettingsSerializer):
+class NewKeysSerializer(KdfSettingsSerializer):
+    """Everything that opens a vault: for a new account, or for one recovered with its Recovery
+    Key."""
+
     auth_key = Base64Field(32)
     recovery_auth_key = Base64Field(32)
-    vault_id = serializers.UUIDField()
     vault_keys = VaultKeySerializer(many=True)
 
     def validate_vault_keys(self, keys: list[dict]) -> list[dict]:
         if sorted(key["kind"] for key in keys) != ["master", "recovery"]:
             raise serializers.ValidationError("Exactly one copy of each kind is needed.")
         return keys
+
+
+class RegistrationSerializer(InviteTokenSerializer, NewKeysSerializer):
+    vault_id = serializers.UUIDField()
 
 
 class VerificationSerializer(serializers.Serializer):

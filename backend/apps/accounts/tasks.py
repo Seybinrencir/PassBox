@@ -3,7 +3,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
-from .models import PendingRegistration, User
+from .models import EmailCode, PendingRegistration, User
 
 
 @shared_task(autoretry_for=(OSError,), retry_backoff=10, max_retries=5)
@@ -45,3 +45,29 @@ def send_registration_email(registration_id: str) -> None:
             "Kod bir saat geçerli. Kaydolmayı sen denemediysen bu e-postayı dikkate alma."
         )
     send_mail(subject=subject, message=message, from_email=None, recipient_list=[email])
+
+
+@shared_task(autoretry_for=(OSError,), retry_backoff=10, max_retries=5)
+def send_recovery_code(code_id: str) -> None:
+    """Sends the code only to an address that has an account. An address without one gets
+    nothing, which only its owner can see."""
+    found = EmailCode.objects.filter(pk=code_id, expires_at__gt=timezone.now()).first()
+    if found is None or not User.objects.filter(email=found.email, is_active=True).exists():
+        return
+    code = f"{found.code[:4]} {found.code[4:]}"
+    send_mail(
+        subject="PassBox recovery code / PassBox kurtarma kodu",
+        message=(
+            "Someone asked to recover the PassBox account of this address with its Recovery Key. "
+            f"If it was you, this is your code:\n\n{code}\n\n"
+            "It is valid for 15 minutes. If it was not you, you do not have to do anything: "
+            "without this code, the Recovery Key does not open your account.\n\n"
+            "---\n\n"
+            "Biri bu adresin PassBox hesabını Kurtarma Anahtarıyla kurtarmak istedi. Bunu sen "
+            f"istediysen kodun bu:\n\n{code}\n\n"
+            "Kod 15 dakika geçerli. Sen istemediysen bir şey yapman gerekmiyor: bu kod olmadan "
+            "Kurtarma Anahtarı hesabını açmaz."
+        ),
+        from_email=None,
+        recipient_list=[found.email],
+    )

@@ -13,6 +13,12 @@ from django.utils.crypto import salted_hmac
 from django.utils.encoding import punycode
 
 
+def derived_code(purpose: str, key: uuid.UUID) -> str:
+    """Eight digits. Derived from the ID, so the code is neither stored nor given to a task."""
+    digest = salted_hmac(f"passbox.{purpose}-code", str(key), algorithm="sha256").digest()
+    return f"{int.from_bytes(digest) % 10**8:08}"
+
+
 def normalize_email(email: str) -> str:
     """Keeps different spellings of the same address from becoming two accounts.
 
@@ -146,6 +152,28 @@ class PendingRegistration(models.Model):
 
     @property
     def code(self) -> str:
-        """Eight digits. Derived from the ID, so the code is neither stored nor given to a task."""
-        digest = salted_hmac("passbox.registration-code", str(self.id), algorithm="sha256").digest()
-        return f"{int.from_bytes(digest) % 10**8:08}"
+        return derived_code("registration", self.id)
+
+
+class EmailCode(models.Model):
+    """A code sent to an address for recovery, if email is set up.
+
+    It holds the address and not the user, so the request that creates it does not look the address
+    up. Only the worker does, and it sends the code only to an address that has an account.
+    """
+
+    LIFETIME = timedelta(minutes=15)
+    MAX_ATTEMPTS = 5
+    MAX_PER_ADDRESS = 3
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(max_length=254, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField()
+
+    def __str__(self) -> str:
+        return f"Email code {self.id}"
+
+    @property
+    def code(self) -> str:
+        return derived_code("recovery", self.id)

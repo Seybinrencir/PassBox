@@ -194,6 +194,19 @@ it("explains on the login page why the vault did not open after the code", async
   expect(api.logOut).toHaveBeenCalledOnce();
 });
 
+it("opens the vault that a recovery has opened, and the other tabs ask the server", async () => {
+  vi.mocked(api.getAccount).mockRejectedValueOnce(loggedOut).mockRejectedValueOnce(loggedOut);
+  const [tab, other] = [await openTab(), await openTab()];
+  const recovered = { id: "vault", key: {} as CryptoKey };
+  await tab.recovered(recovered);
+  expect(tab.getSession()).toEqual({ status: "unlocked", account, vault: recovered });
+  // The other tab is logged in too, but it does not have the key.
+  await vi.waitFor(() => {
+    expect(other.getSession()).toEqual({ status: "locked", account });
+  });
+  expect(keys.openVault).not.toHaveBeenCalled();
+});
+
 it("stays locked with a wrong password", async () => {
   vi.mocked(keys.openVault).mockRejectedValue(new CryptoError("decrypt"));
   const tab = await openTab();

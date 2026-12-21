@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import { I18nProvider } from "../../i18n/I18nProvider";
@@ -24,7 +25,9 @@ function show(page: React.ReactNode, session: Session = { status: "loggedOut" })
   const store = { sendCode, cancelLogin, getSession: () => session, subscribe: () => () => {} };
   render(
     <I18nProvider>
-      <SessionContext value={store as unknown as SessionStore}>{page}</SessionContext>
+      <SessionContext value={store as unknown as SessionStore}>
+        <MemoryRouter>{page}</MemoryRouter>
+      </SessionContext>
     </I18nProvider>,
   );
 }

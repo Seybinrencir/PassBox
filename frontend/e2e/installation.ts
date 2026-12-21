@@ -89,21 +89,50 @@ interface Mail {
   Text: string;
 }
 
-/** Waits for the first email to the address and returns its text. */
-export async function readEmail(email: string): Promise<string> {
+/** The emails to the address, the newest first. */
+async function emailsTo(email: string): Promise<Mail[]> {
+  const query = encodeURIComponent(`to:${email}`);
+  const { messages } = (await (await fetch(`${mailpit}/api/v1/search?query=${query}`)).json()) as {
+    messages: { ID: string }[];
+  };
+  return Promise.all(
+    messages.map(async ({ ID }) => {
+      const mail = (await (await fetch(`${mailpit}/api/v1/message/${ID}`)).json()) as Mail;
+      return { ID, Text: mail.Text };
+    }),
+  );
+}
+
+/** Waits for an email to the address that contains `about`, and returns the text of the newest. */
+export async function readEmail(email: string, about = ""): Promise<string> {
   let text = "";
   await expect(async () => {
-    const found = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
-    const { messages } = (await found.json()) as { messages: Mail[] };
-    const [mail] = messages;
-    if (!mail) throw new Error(`No email to ${email} yet.`);
-    text = ((await (await fetch(`${mailpit}/api/v1/message/${mail.ID}`)).json()) as Mail).Text;
+    const found = (await emailsTo(email)).find((mail) => mail.Text.includes(about));
+    if (!found) throw new Error(`No email about "${about}" to ${email} yet.`);
+    text = found.Text;
   }).toPass({ timeout: 20_000 });
   return text;
 }
 
+/**
+ * Waits for an email with a code to the address and returns the code. The email is deleted, so the
+ * next call waits for the next code, even if it comes after other emails.
+ */
 export async function readCode(email: string): Promise<string> {
-  const code = /^\d{4} \d{4}$/m.exec(await readEmail(email))?.[0];
-  if (!code) throw new Error(`There is no code in the email to ${email}.`);
+  let code = "";
+  await expect(async () => {
+    for (const mail of await emailsTo(email)) {
+      const found = /^\d{4} \d{4}$/m.exec(mail.Text)?.[0];
+      if (!found) continue;
+      code = found;
+      await fetch(`${mailpit}/api/v1/messages`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ IDs: [mail.ID] }),
+      });
+      return;
+    }
+    throw new Error(`No email with a code to ${email} yet.`);
+  }).toPass({ timeout: 20_000 });
   return code;
 }

@@ -27,6 +27,9 @@ PUBLIC = {
     "auth/verify-email/": "POST",
     "auth/login/": "POST",
     "auth/2fa/": "POST",
+    "auth/recovery/start/": "POST",
+    "auth/recovery/verify/": "POST",
+    "auth/recovery/complete/": "POST",
 }
 FOR_USERS = {
     "auth/logout/": "POST",

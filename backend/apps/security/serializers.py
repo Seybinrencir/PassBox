@@ -1,6 +1,11 @@
 from rest_framework import serializers
 
-from apps.accounts.serializers import KdfSettingsSerializer, VaultKeySerializer
+from apps.accounts.serializers import (
+    EmailSerializer,
+    KdfSettingsSerializer,
+    NewKeysSerializer,
+    VaultKeySerializer,
+)
 from apps.vault.models import VaultKey
 from config.api import Base64Field
 
@@ -39,3 +44,16 @@ class RecoveryKeySerializer(ConfirmationSerializer):
 
     def validate_vault_key(self, key: dict) -> dict:
         return of_kind(key, VaultKey.Kind.RECOVERY)
+
+
+class RecoveryVerificationSerializer(EmailSerializer):
+    recovery_auth_key = Base64Field(32)
+    # The code sent to the address, if email is set up.
+    verification = serializers.UUIDField(required=False, allow_null=True)
+    code = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    # If 2FA is on: a code of the authenticator app or a backup code.
+    two_factor_code = serializers.CharField(max_length=64, required=False, allow_blank=True)
+
+
+class RecoveryCompletionSerializer(NewKeysSerializer):
+    """The new Master Password and the new Recovery Key, and the VEK encrypted for both."""

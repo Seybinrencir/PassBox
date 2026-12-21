@@ -1,20 +1,21 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from unittest.mock import patch
 
-import pyotp
 import pytest
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
 from apps.security.models import TotpDevice
-from apps.security.totp import encrypt_secret, new_backup_codes
+from apps.security.totp import new_backup_codes
 
-from .conftest import Browser, create_user, random_base64
+from .conftest import Browser, create_user, random_base64, totp_code, turn_on_two_factor
+from .conftest import wrong_totp_code as wrong
 
 pytestmark = pytest.mark.django_db
 EMAIL = "ayse@example.com"
 KEY = random_base64(32)
+code = totp_code
 
 
 @pytest.fixture
@@ -24,20 +25,7 @@ def user() -> User:
 
 @pytest.fixture
 def secret(user) -> str:
-    secret = pyotp.random_base32(32)
-    TotpDevice.objects.create(
-        user=user, secret_encrypted=encrypt_secret(user.pk, secret), confirmed_at=timezone.now()
-    )
-    return secret
-
-
-def code(secret: str, steps: int = 0) -> str:
-    return pyotp.TOTP(secret).at(datetime.now(UTC) + timedelta(seconds=30 * steps))
-
-
-def wrong(secret: str) -> str:
-    accepted = {code(secret, steps) for steps in (-1, 0, 1)}
-    return next(f"{number:06}" for number in range(1_000_000) if f"{number:06}" not in accepted)
+    return turn_on_two_factor(user)
 
 
 def waiting(address: str = "203.0.113.7") -> Browser:

@@ -4,7 +4,7 @@ import pytest
 from django.contrib.sessions.models import Session
 from django.utils import timezone
 
-from apps.accounts.models import Invite, PendingRegistration
+from apps.accounts.models import EmailCode, Invite, PendingRegistration
 from apps.instance.tasks import cleanup
 from config.celery import app as celery_app
 
@@ -17,9 +17,11 @@ def test_deletes_only_what_has_expired():
     for name, expires_at in (("old", now), ("new", now + timedelta(minutes=1))):
         Session.objects.create(session_key=name, session_data="", expire_date=expires_at)
         invite.registrations.create(data={"name": name}, expires_at=expires_at)
+        EmailCode.objects.create(email=f"{name}@example.com", expires_at=expires_at)
     cleanup()
     assert Session.objects.get().session_key == "new"
     assert PendingRegistration.objects.get().data == {"name": "new"}
+    assert EmailCode.objects.get().email == "new@example.com"
 
 
 def test_every_scheduled_task_exists():

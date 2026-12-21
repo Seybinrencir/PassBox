@@ -3,8 +3,10 @@ import {
   expectLockedVault,
   expectOpenVault,
   logIn,
+  openSecurity,
   password,
   register,
+  turnOnTwoFactor,
   unlock,
   wrongPassword,
 } from "./account";
@@ -41,11 +43,6 @@ async function logInElsewhere(browser: Browser, email: string, userAgent?: strin
 async function expectLoggedOut(page: Page): Promise<void> {
   await page.reload();
   await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
-}
-
-async function openSecurity(page: Page, link: string): Promise<void> {
-  await page.getByRole("link", { name: "Security", exact: true }).click();
-  await page.getByRole("link", { name: link }).click();
 }
 
 test("the user sees where they are logged in and closes those sessions", async ({
@@ -176,13 +173,7 @@ test("a new Master Password opens the same vault and logs the other devices out"
     }
   });
 
-  if (sendsEmail) {
-    await expect(async () => {
-      expect(await readEmail(email)).toContain(
-        "Master Password of your PassBox account was changed",
-      );
-    }).toPass({ timeout: 20_000 });
-  }
+  if (sendsEmail) await readEmail(email, "Master Password of your PassBox account was changed");
 });
 
 test("a new Recovery Key opens the same vault, and only after the user saved it", async ({
@@ -245,32 +236,6 @@ test("a new Recovery Key opens the same vault, and only after the user saved it"
   }
 });
 
-/** On the page that turns 2FA on: what the user and their authenticator app do. */
-async function turnOnTwoFactor(page: Page): Promise<{ secret: string; backupCodes: string[] }> {
-  await page.getByLabel("Master Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
-  const grouped = await page.getByText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/).innerText();
-  const secret = grouped.replaceAll(" ", "");
-  const typeCode = async (code: string) => {
-    await page.getByLabel("Six-digit code from the app").fill(code);
-    await page.getByRole("button", { name: "Turn on" }).click();
-  };
-  await typeCode(wrongCode(secret));
-  await expect(page.getByRole("alert")).toHaveText("The code is wrong.");
-  await typeCode(totpCode(secret));
-  const codes = page.getByRole("listitem");
-  await expect(codes).toHaveCount(10);
-  const backupCodes = await codes.allInnerTexts();
-  for (const code of backupCodes) {
-    expect(code).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
-  }
-  await page.getByLabel("I have saved my backup codes").check();
-  await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("status")).toHaveText(/^Two-step verification is on\./);
-  return { secret, backupCodes };
-}
-
 /** Requests that carry one of the secrets, by the name of the secret. */
 function leaks(requests: SentRequest[], secrets: Record<string, Buffer>): Record<string, string[]> {
   const found: Record<string, string[]> = {};
@@ -320,11 +285,7 @@ test("two-step verification goes on with the first code and off with the Master 
     ),
   };
   expect(leaks(requests, secrets)).toEqual({});
-  if (sendsEmail) {
-    await expect(async () => {
-      expect(await readEmail(email)).toContain("Two-step verification was turned off");
-    }).toPass({ timeout: 20_000 });
-  }
+  if (sendsEmail) await readEmail(email, "Two-step verification was turned off");
 });
 
 test("with two-step verification, the vault opens only after the code", async ({
