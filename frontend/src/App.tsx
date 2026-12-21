@@ -1,4 +1,4 @@
-import { Link, Navigate, Route, Routes } from "react-router";
+import { Link, Route, Routes } from "react-router";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { StatusPage } from "./features/status/StatusPage";
 import { Home } from "./Home";
@@ -32,10 +32,10 @@ export function App() {
       </header>
       <main className="flex-1 pt-12 pb-16">
         <Routes>
-          <Route path="/" element={<Home />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/status" element={<StatusPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* The vault has its own screens. Before it is unlocked, every one of them asks for it. */}
+          <Route path="/*" element={<Home />} />
         </Routes>
       </main>
       <footer className="py-6 text-sm">

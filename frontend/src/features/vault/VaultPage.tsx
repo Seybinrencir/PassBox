@@ -1,31 +1,100 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router";
 import type { Account } from "../../api/account";
-import { Button } from "../../components/Button";
-import { Page } from "../../components/Page";
+import { Button, ButtonLink } from "../../components/Button";
+import type { UnlockedVault } from "../../crypto/keys";
 import { useI18n } from "../../i18n/context";
-import { InviteForm } from "../admin/InviteForm";
+import { errorText } from "../../i18n/errors";
+import { InvitePage } from "../admin/InvitePage";
 import { useSessionStore } from "../auth/sessionContext";
+import { EditItem, NewItem, NewItemMenu } from "./ItemForm";
+import { ItemList } from "./ItemList";
+import { ItemView } from "./ItemView";
+import { VaultContext, type ListView } from "./vaultContext";
+import { VaultStore } from "./vaultStore";
 
-export function VaultPage({ account }: { account: Account }) {
+export function VaultPage({ account, vault }: { account: Account; vault: UnlockedVault }) {
   const { t } = useI18n();
-  const store = useSessionStore();
+  // Created anew whenever the vault is unlocked, since locking takes this page away.
+  const [store] = useState(() => new VaultStore(vault));
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const [view, setView] = useState<ListView>({ query: "", filter: "all" });
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    void store.load();
+  }, [store]);
+
+  let content;
+  switch (state.status) {
+    case "loading":
+      content = <p role="status">{t("vault.loading")}</p>;
+      break;
+    case "failed":
+      content = (
+        <div role="alert" className="space-y-4">
+          <p>{t(errorText(state.error))}</p>
+          <Button onClick={() => void store.load()}>{t("action.retry")}</Button>
+        </div>
+      );
+      break;
+    case "ready":
+      content = (
+        <Routes>
+          <Route index element={<ItemList view={view} onViewChange={setView} />} />
+          <Route path="new" element={<NewItemMenu />} />
+          <Route path="new/:type" element={<NewItem />} />
+          <Route
+            path="items/:id"
+            element={
+              <ItemView
+                onShowFolder={(folderId) => {
+                  setView({ query: "", filter: folderId });
+                  void navigate("/");
+                }}
+              />
+            }
+          />
+          <Route path="items/:id/edit" element={<EditItem />} />
+          {account.is_admin && <Route path="invite" element={<InvitePage />} />}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      );
+  }
+
   return (
-    <Page title={t("vault.title")}>
-      <p className="mt-2 text-muted">{account.email}</p>
-      <p className="mt-6">{t("vault.empty")}</p>
-      <div className="mt-6 flex gap-3">
+    <VaultContext value={store}>
+      <SessionBar account={account} />
+      {content}
+    </VaultContext>
+  );
+}
+
+function SessionBar({ account }: { account: Account }) {
+  const { t } = useI18n();
+  const session = useSessionStore();
+  return (
+    <div className="mb-10 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+      <p className="min-w-0 truncate text-sm text-muted">{account.email}</p>
+      <div className="flex flex-wrap gap-2">
+        {account.is_admin && (
+          <ButtonLink to="/invite" look="secondary" size="small">
+            {t("invite.title")}
+          </ButtonLink>
+        )}
         <Button
           look="secondary"
+          size="small"
           onClick={() => {
-            store.lock();
+            session.lock();
           }}
         >
           {t("session.lock")}
         </Button>
-        <Button look="secondary" onClick={() => void store.logOut()}>
+        <Button look="secondary" size="small" onClick={() => void session.logOut()}>
           {t("session.logOut")}
         </Button>
       </div>
-      {account.is_admin && <InviteForm />}
-    </Page>
+    </div>
   );
 }

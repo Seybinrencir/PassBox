@@ -1,12 +1,19 @@
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useI18n } from "../i18n/context";
 
-interface Props extends Omit<ComponentProps<"input">, "id" | "className"> {
+const inputClass = "mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2";
+
+interface Labelled {
   label: string;
   hint?: ReactNode;
 }
 
-export function TextField({ label, hint, ...input }: Props) {
+/** The label above, the hint below, and the ID that ties all three together. */
+function Field({
+  label,
+  hint,
+  children,
+}: Labelled & { children: (id: string, hintId: string | undefined) => ReactNode }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   return (
@@ -14,12 +21,7 @@ export function TextField({ label, hint, ...input }: Props) {
       <label htmlFor={id} className="block font-medium">
         {label}
       </label>
-      <input
-        id={id}
-        aria-describedby={hintId}
-        className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2"
-        {...input}
-      />
+      {children(id, hintId)}
       {hint && (
         <p id={hintId} className="mt-1.5 text-sm text-muted">
           {hint}
@@ -29,7 +31,68 @@ export function TextField({ label, hint, ...input }: Props) {
   );
 }
 
-export function PasswordField(props: Omit<Props, "type">) {
+export function TextField({
+  label,
+  hint,
+  ...input
+}: Labelled & Omit<ComponentProps<"input">, "id" | "className">) {
+  return (
+    <Field label={label} hint={hint}>
+      {(id, hintId) => (
+        <input id={id} aria-describedby={hintId} className={inputClass} {...input} />
+      )}
+    </Field>
+  );
+}
+
+export function TextAreaField({
+  label,
+  hint,
+  monospace = false,
+  ...textarea
+}: Labelled & { monospace?: boolean } & Omit<ComponentProps<"textarea">, "id" | "className">) {
+  return (
+    <Field label={label} hint={hint}>
+      {(id, hintId) => (
+        <textarea
+          id={id}
+          aria-describedby={hintId}
+          rows={4}
+          className={monospace ? `${inputClass} font-mono text-sm` : inputClass}
+          {...textarea}
+        />
+      )}
+    </Field>
+  );
+}
+
+export function SelectField({
+  label,
+  hint,
+  ...select
+}: Labelled & Omit<ComponentProps<"select">, "id" | "className">) {
+  return (
+    <Field label={label} hint={hint}>
+      {(id, hintId) => (
+        <select id={id} aria-describedby={hintId} className={inputClass} {...select} />
+      )}
+    </Field>
+  );
+}
+
+export function CheckboxField({
+  label,
+  ...input
+}: { label: string } & Omit<ComponentProps<"input">, "type" | "className">) {
+  return (
+    <label className="flex items-center gap-3">
+      <input type="checkbox" className="size-5 accent-accent" {...input} />
+      {label}
+    </label>
+  );
+}
+
+export function PasswordField(props: Omit<ComponentProps<typeof TextField>, "type">) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   return (
@@ -45,6 +108,9 @@ export function PasswordField(props: Omit<Props, "type">) {
       />
       <button
         type="button"
+        aria-label={t(visible ? "password.hideField" : "password.showField", {
+          field: props.label,
+        })}
         onClick={() => {
           setVisible(!visible);
         }}

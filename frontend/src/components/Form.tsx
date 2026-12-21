@@ -10,10 +10,22 @@ interface Props {
   submit: MessageKey;
   look?: "primary" | "secondary";
   explain?: (error: unknown) => MessageKey;
+  /** Said after the text of the error. */
+  detail?: ReactNode;
+  /** Buttons next to the submit button. */
+  actions?: ReactNode;
   children?: ReactNode;
 }
 
-export function Form({ onSubmit, submit, look = "primary", explain = errorText, children }: Props) {
+export function Form({
+  onSubmit,
+  submit,
+  look = "primary",
+  explain = errorText,
+  detail,
+  actions,
+  children,
+}: Props) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -46,12 +58,16 @@ export function Form({ onSubmit, submit, look = "primary", explain = errorText, 
       {error && (
         <p role="alert" className="text-danger">
           {t(error)}
+          {detail && <> {detail}</>}
         </p>
       )}
-      {/* Not `disabled`: the button would lose the keyboard focus while the form is sent. */}
-      <Button type="submit" look={look} aria-disabled={busy}>
-        {t(busy ? "form.busy" : submit)}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        {/* Not `disabled`: the button would lose the keyboard focus while the form is sent. */}
+        <Button type="submit" look={look} aria-disabled={busy}>
+          {t(busy ? "form.busy" : submit)}
+        </Button>
+        {actions}
+      </div>
     </form>
   );
 }
