@@ -84,10 +84,13 @@ The command tells you that the email was sent, or why it could not be sent.
 
 ```bash
 git pull
+scripts/setup.sh
 docker compose up -d --build
 ```
 
-Back up the `.env` file and the `secrets/` folder separately. If `secrets/postgres_password` is lost, PassBox cannot connect to the database.
+`setup.sh` changes no file that exists; it only adds the ones that a new version needs, such as `secrets/totp_key`.
+
+Back up the `.env` file and the `secrets/` folder separately. If `secrets/postgres_password` is lost, PassBox cannot connect to the database. If `secrets/totp_key` is lost, the codes of authenticator apps stop working, and users with two-step verification need one of their backup codes to log in.
 
 ## The limit of the security model
 

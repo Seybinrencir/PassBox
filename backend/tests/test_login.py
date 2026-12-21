@@ -69,6 +69,7 @@ def test_login_opens_a_session_for_seven_days(browser, user):
     assert account.json() == {
         "email": EMAIL,
         "is_admin": False,
+        "two_factor": None,
         "kdf_salt": user.kdf_salt,
         "kdf_params": user.kdf_params,
     }

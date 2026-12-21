@@ -38,3 +38,37 @@ class UserSession(models.Model):
 
     def __str__(self) -> str:
         return f"Session {self.id} of {self.user_id}"
+
+
+class TotpDevice(models.Model):
+    """The authenticator app of a user. 2FA is on only once the first code has been confirmed."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="totp_device"
+    )
+    # A nonce and the secret, encrypted with AES-GCM and the key in secrets/totp_key.
+    secret_encrypted = models.BinaryField()
+    # The time step of the last accepted code: neither it nor an earlier one is accepted again.
+    last_used_step = models.BigIntegerField(null=True, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"Authenticator of {self.user_id}"
+
+
+class BackupCode(models.Model):
+    """A code that replaces the authenticator app once. Only its hash is kept."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="backup_codes"
+    )
+    code_hash = models.CharField(max_length=64)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "code_hash"], name="unique_backup_code")
+        ]
+
+    def __str__(self) -> str:
+        return f"Backup code of {self.user_id}"

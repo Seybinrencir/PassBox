@@ -13,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.security.sessions import open_session
+from apps.security.totp import backup_codes_left, confirmed_device
 from config.api import ApiError, validated
 
 from .models import Invite, PendingRegistration, User
@@ -136,10 +137,14 @@ def logout(request: Request) -> Response:
 @api_view(["GET"])
 def account(request: Request) -> Response:
     user = request.user
+    two_factor = None
+    if confirmed_device(user):
+        two_factor = {"backup_codes_left": backup_codes_left(user)}
     return Response(
         {
             "email": user.email,
             "is_admin": user.is_staff,
+            "two_factor": two_factor,
             **KdfSettingsSerializer(user).data,
         }
     )

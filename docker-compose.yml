@@ -64,6 +64,8 @@ services:
 
   web:
     <<: *backend
+    # The key that encrypts the 2FA secrets. Only web checks the codes, so only web sees it.
+    secrets: [django_secret_key, postgres_password, totp_key]
     networks: [app, data]
     depends_on:
       db: { condition: service_healthy }
@@ -152,3 +154,5 @@ secrets:
     file: ${PASSBOX_SECRETS_DIR:-./secrets}/postgres_password
   email_password:
     file: ${PASSBOX_SECRETS_DIR:-./secrets}/email_password
+  totp_key:
+    file: ${PASSBOX_SECRETS_DIR:-./secrets}/totp_key

@@ -29,14 +29,14 @@ const account = { email: "ayse@example.com" } as Account;
 const current = "mavi kedi ekmek deniz";
 const next = "yeşil kapı sabah çayı";
 const change = { new_auth_key: "new" } as api.PasswordChange;
-const accountChanged = vi.fn<SessionStore["accountChanged"]>();
+const passwordChanged = vi.fn<SessionStore["passwordChanged"]>();
 
 beforeEach(() => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["en"]);
   check.mockResolvedValue(null);
   vi.mocked(prepareNewPassword).mockResolvedValue(change);
   vi.mocked(api.changePassword).mockResolvedValue();
-  accountChanged.mockResolvedValue();
+  passwordChanged.mockResolvedValue();
 });
 
 afterEach(() => {
@@ -47,7 +47,7 @@ afterEach(() => {
 function open() {
   render(
     <I18nProvider>
-      <SessionContext value={{ accountChanged } as unknown as SessionStore}>
+      <SessionContext value={{ passwordChanged } as unknown as SessionStore}>
         <MemoryRouter>
           <PasswordPage account={account} />
         </MemoryRouter>
@@ -75,7 +75,7 @@ it("changes the password and says so", async () => {
   expect(screen.queryByLabelText("Current Master Password")).toBeNull();
   expect(prepareNewPassword).toHaveBeenCalledWith(account, current, next);
   expect(api.changePassword).toHaveBeenCalledWith(change);
-  expect(accountChanged).toHaveBeenCalledOnce();
+  expect(passwordChanged).toHaveBeenCalledOnce();
 });
 
 it.each([
@@ -87,7 +87,7 @@ it.each([
   fill(next);
   expect((await screen.findByRole("alert")).textContent).toMatch(text);
   expect(api.changePassword).not.toHaveBeenCalled();
-  expect(accountChanged).not.toHaveBeenCalled();
+  expect(passwordChanged).not.toHaveBeenCalled();
 });
 
 it("stays on the form if the server refuses the change", async () => {
@@ -95,7 +95,7 @@ it("stays on the form if the server refuses the change", async () => {
   open();
   fill(next);
   expect((await screen.findByRole("alert")).textContent).toMatch(/Too many failed attempts/);
-  expect(accountChanged).not.toHaveBeenCalled();
+  expect(passwordChanged).not.toHaveBeenCalled();
 });
 
 const ligature = "ﬁncan kahve şeker su";

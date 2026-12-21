@@ -14,6 +14,7 @@ vi.mock("../../crypto/keys");
 const account: api.Account = {
   email: "ayse@example.com",
   is_admin: false,
+  two_factor: null,
   kdf_salt: "salt",
   kdf_params: { algorithm: "argon2id", memory_kib: 65536, iterations: 3, parallelism: 4 },
 };
@@ -178,7 +179,7 @@ it("shows the account as the server has it after a change, and locks the other t
   const [first, second] = [await openUnlockedTab(), await openUnlockedTab()];
   const changed = { ...account, kdf_salt: "new salt" };
   vi.mocked(api.getAccount).mockResolvedValue(changed);
-  await first.accountChanged();
+  await first.passwordChanged();
   // The vault key stays the same, so this tab keeps it.
   expect(first.getSession()).toEqual({ status: "unlocked", account: changed, vault });
   await vi.waitFor(() => {
@@ -186,10 +187,23 @@ it("shows the account as the server has it after a change, and locks the other t
   });
 });
 
+it("shows a change of the account without locking any tab", async () => {
+  const [first, second] = [await openUnlockedTab(), await openUnlockedTab()];
+  const changed = { ...account, two_factor: { backup_codes_left: 10 } };
+  vi.mocked(api.getAccount).mockResolvedValue(changed);
+  await first.reloadAccount();
+  expect(first.getSession()).toEqual({ status: "unlocked", account: changed, vault });
+  expect(second.getSession()).toEqual({ status: "unlocked", account, vault });
+
+  vi.mocked(api.getAccount).mockRejectedValue(new ApiError("network"));
+  await expect(first.reloadAccount()).rejects.toThrow("network");
+  expect(first.getSession()).toEqual({ status: "unlocked", account: changed, vault });
+});
+
 it("asks the server again if the changed account cannot be read", async () => {
   const tab = await openUnlockedTab();
   vi.mocked(api.getAccount).mockRejectedValue(new ApiError("network"));
-  await tab.accountChanged();
+  await tab.passwordChanged();
   // The vault would ask for the new password with the old settings.
   expect(tab.getSession().status).toBe("unreachable");
 });

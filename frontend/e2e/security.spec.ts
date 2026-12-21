@@ -9,12 +9,23 @@ import {
   wrongPassword,
 } from "./account";
 import { createAdminInvite, newEmail, readEmail, sendsEmail } from "./installation";
+import { totpCode, wrongCode } from "./totp";
 import { contains, deriveKeys, recordRequests } from "./traffic";
 
 const newPassword = "Yeşil kapı, sabah çayı, dört kedi";
 const android =
   "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) " +
   "Chrome/141.0.0.0 Mobile Safari/537.36";
+
+test("the codes of the authenticator app follow RFC 6238", () => {
+  // "12345678901234567890", the SHA-1 seed of the RFC's vectors, whose codes end in these digits.
+  const seed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  expect(totpCode(seed, 59_000)).toBe("287082");
+  expect(totpCode(seed, 1_111_111_109_000)).toBe("081804");
+  expect(totpCode(seed, 2_000_000_000_000)).toBe("279037");
+  const accepted = [-1, 0, 1].map((step) => totpCode(seed, Date.now() + step * 30_000));
+  expect(accepted).not.toContain(wrongCode(seed));
+});
 
 /** Logs the account in with another browser, which gets a session of its own. */
 async function logInElsewhere(browser: Browser, email: string, userAgent?: string): Promise<Page> {
@@ -231,5 +242,73 @@ test("a new Recovery Key opens the same vault, and only after the user saved it"
   for (const [name, secret] of Object.entries(secrets)) {
     const leaks = requests.filter(({ bytes }) => contains(bytes, secret)).map(({ url }) => url);
     expect(leaks, name).toEqual([]);
+  }
+});
+
+test("two-step verification goes on with the first code and off with the Master Password", async ({
+  context,
+  page,
+}) => {
+  const sentRequests = recordRequests(context);
+  const email = newEmail("twofactor");
+  const recoveryKey = await register(page, createAdminInvite(email), email);
+  const typePassword = async (typed: string, button: string) => {
+    await page.getByLabel("Master Password", { exact: true }).fill(typed);
+    await page.getByRole("button", { name: button }).click();
+  };
+  await openSecurity(page, "Turn on two-step verification");
+  await typePassword(wrongPassword, "Continue");
+  await expect(page.getByRole("alert")).toHaveText("The Master Password is wrong.");
+  await typePassword(password, "Continue");
+  await expect(page.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
+  const grouped = await page.getByText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/).innerText();
+  const secret = grouped.replaceAll(" ", "");
+
+  const typeCode = async (code: string) => {
+    await page.getByLabel("Six-digit code from the app").fill(code);
+    await page.getByRole("button", { name: "Turn on" }).click();
+  };
+  await typeCode(wrongCode(secret));
+  await expect(page.getByRole("alert")).toHaveText("The code is wrong.");
+  await typeCode(totpCode(secret));
+  const codes = page.getByRole("listitem");
+  await expect(codes).toHaveCount(10);
+  const backupCodes = await codes.allInnerTexts();
+  for (const code of backupCodes)
+    expect(code).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
+  await page.getByLabel("I have saved my backup codes").check();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("status")).toHaveText(/^Two-step verification is on\./);
+
+  await page.getByRole("link", { name: "Back to Security" }).click();
+  await expect(page.getByText("On. Backup codes left: 10.")).toBeVisible();
+  await page.getByRole("link", { name: "Manage two-step verification" }).click();
+  await typePassword(wrongPassword, "Turn off");
+  await expect(page.getByRole("alert")).toHaveText("The Master Password is wrong.");
+  await typePassword(password, "Turn off");
+  await expect(page.getByRole("status")).toHaveText("Two-step verification is off.");
+  await page.getByRole("link", { name: "Back to Security" }).click();
+  await expect(page.getByText(/^Off\./)).toBeVisible();
+
+  const requests = await sentRequests();
+  const registration = requests.find(({ url }) => url.endsWith("/auth/register/"));
+  const keys = deriveKeys(registration?.body ?? "", password, recoveryKey);
+  const secrets = {
+    ...keys.secrets,
+    "wrong password": Buffer.from(wrongPassword),
+    // The browser only shows these; it never sends them back.
+    "2FA secret": Buffer.from(secret),
+    ...Object.fromEntries(
+      backupCodes.map((code, index) => [`backup code ${String(index)}`, Buffer.from(code)]),
+    ),
+  };
+  for (const [name, value] of Object.entries(secrets)) {
+    const leaks = requests.filter(({ bytes }) => contains(bytes, value)).map(({ url }) => url);
+    expect(leaks, name).toEqual([]);
+  }
+  if (sendsEmail) {
+    await expect(async () => {
+      expect(await readEmail(email)).toContain("Two-step verification was turned off");
+    }).toPass({ timeout: 20_000 });
   }
 });

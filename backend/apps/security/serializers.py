@@ -11,6 +11,12 @@ def of_kind(key: dict, kind: str) -> dict:
     return key
 
 
+class CodeSerializer(serializers.Serializer):
+    """A code of the authenticator app or a backup code, as the user typed it."""
+
+    code = serializers.CharField(max_length=64)
+
+
 class ConfirmationSerializer(serializers.Serializer):
     """The login key, derived from the Master Password that the user typed again."""
 

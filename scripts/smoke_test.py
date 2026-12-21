@@ -366,6 +366,14 @@ def only_worker_sees_the_smtp_password(stack: Stack) -> None:
         assert stack.execute(service, "test", "-e", path).returncode == 1, service
 
 
+def only_web_sees_the_totp_key(stack: Stack) -> None:
+    """only web sees the key of the 2FA secrets"""
+    path = "/run/secrets/totp_key"
+    assert stack.execute("web", "test", "-s", path).returncode == 0
+    for service in ("worker", "beat", "nginx"):
+        assert stack.execute(service, "test", "-e", path).returncode == 1, service
+
+
 def backend_does_not_run_as_root(stack: Stack) -> None:
     """the backend does not run as root"""
     for service in ("web", "worker", "beat"):
@@ -623,6 +631,7 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             only_worker_and_nginx_reach_the_internet,
             worker_sends_the_test_email,
             only_worker_sees_the_smtp_password,
+            only_web_sees_the_totp_key,
             backend_does_not_run_as_root,
             health_answers_over_https,
             http_leads_to_https,

@@ -12,6 +12,7 @@ import { PasswordPage } from "../security/PasswordPage";
 import { RecoveryKeyPage } from "../security/RecoveryKeyPage";
 import { SecurityPage } from "../security/SecurityPage";
 import { SessionsPage } from "../security/SessionsPage";
+import { TwoFactorPage } from "../security/TwoFactorPage";
 import { EditItem, NewItem, NewItemMenu } from "./ItemForm";
 import { ItemList } from "./ItemList";
 import { ItemView } from "./ItemView";
@@ -61,10 +62,11 @@ export function VaultPage({ account, vault }: { account: Account; vault: Unlocke
             }
           />
           <Route path="items/:id/edit" element={<EditItem />} />
-          <Route path="security" element={<SecurityPage />} />
+          <Route path="security" element={<SecurityPage account={account} />} />
           <Route path="security/password" element={<PasswordPage account={account} />} />
           <Route path="security/recovery-key" element={<RecoveryKeyPage account={account} />} />
           <Route path="security/sessions" element={<SessionsPage />} />
+          <Route path="security/two-factor" element={<TwoFactorPage account={account} />} />
           <Route path="security/history" element={<HistoryPage />} />
           {account.is_admin && <Route path="invite" element={<InvitePage />} />}
           <Route path="*" element={<Navigate to="/" replace />} />

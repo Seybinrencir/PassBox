@@ -49,8 +49,9 @@ write_env() {
 }
 
 write_secret() {
-    # A new postgres_password would lock PassBox out of the database, and a new django_secret_key
-    # would close all sessions. That is why an existing value is kept.
+    # A new postgres_password would lock PassBox out of the database, a new django_secret_key
+    # would close all sessions, and a new totp_key would break every authenticator app. That is why
+    # an existing value is kept, and running this again only adds the files that are missing.
     if [ ! -e "secrets/$1" ]; then
         printf '%s' "$2" > "secrets/$1"
         echo "Created secrets/$1"
@@ -71,6 +72,7 @@ chmod 700 secrets
 write_secret django_secret_key "$(random_hex 48)"
 write_secret postgres_password "$(random_hex 24)"
 write_secret email_password ""
+write_secret totp_key "$(random_hex 32)"
 
 echo
 echo "Ready. To start PassBox: docker compose up -d --build"

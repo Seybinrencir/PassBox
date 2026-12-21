@@ -110,22 +110,26 @@ export class SessionStore {
   }
 
   /**
-   * Shows the account as the server has it after a change in this tab, such as a new password.
-   * The other tabs lock, because they would unlock with the old settings.
+   * Shows the account as the server has it after a change in this tab, such as 2FA. If the server
+   * cannot be reached, the vault stays as it is and the error goes to the caller.
    */
-  async accountChanged(): Promise<void> {
-    this.#tell("changed");
+  async reloadAccount(): Promise<void> {
     const session = this.#session;
-    if (session.status !== "unlocked") return;
-    let account: api.Account;
-    try {
-      account = await api.getAccount();
-    } catch {
-      await this.refresh();
-      return;
-    }
+    if (session.status !== "unlocked" && session.status !== "locked") return;
+    const account = await api.getAccount();
     // Something else may have changed the state in the meantime.
     if (this.#session === session) this.#set({ ...session, account });
+  }
+
+  /** The other tabs lock as well, because they would unlock with the old settings. */
+  async passwordChanged(): Promise<void> {
+    this.#tell("changed");
+    try {
+      await this.reloadAccount();
+    } catch {
+      // Neither would this tab: it asks the server again, as after a reload.
+      await this.refresh();
+    }
   }
 
   async logOut(): Promise<void> {

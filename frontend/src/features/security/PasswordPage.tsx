@@ -44,7 +44,7 @@ export function PasswordPage({ account }: { account: Account }) {
             throw new FormError("changePassword.same");
           }
           await changePassword(await prepareNewPassword(account, current, next));
-          await store.accountChanged();
+          await store.passwordChanged();
           setChanged(true);
         }}
       >

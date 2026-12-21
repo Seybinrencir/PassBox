@@ -52,6 +52,28 @@ export async function renewRecoveryKey(renewal: RecoveryKeyRenewal): Promise<voi
   await request("POST", "account/recovery-key/", renewal);
 }
 
+/** What the authenticator app needs: the secret as text and as an otpauth:// address. */
+export interface TwoFactorSetup {
+  secret: string;
+  uri: string;
+}
+
+export async function startTwoFactor(authKey: string): Promise<TwoFactorSetup> {
+  return (await request("POST", "account/2fa/", { auth_key: authKey })) as TwoFactorSetup;
+}
+
+/** Turns 2FA on with the first code of the app, and returns the backup codes. */
+export async function confirmTwoFactor(code: string): Promise<string[]> {
+  const answer = (await request("POST", "account/2fa/confirm/", { code })) as {
+    backup_codes: string[];
+  };
+  return answer.backup_codes;
+}
+
+export async function disableTwoFactor(authKey: string): Promise<void> {
+  await request("POST", "account/2fa/disable/", { auth_key: authKey });
+}
+
 export async function listSessions(): Promise<SessionInfo[]> {
   return (await request("GET", "account/sessions/")) as SessionInfo[];
 }

@@ -11,14 +11,20 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.audit.history import Event, record
-from config.api import validated
+from config.api import ApiError, validated
 
 from .confirm import confirm_password
 from .devices import describe
 from .keys import replace_recovery_key, replace_vault_key
-from .models import UserSession
-from .serializers import PasswordChangeSerializer, RecoveryKeySerializer
+from .models import BackupCode, TotpDevice, UserSession
+from .serializers import (
+    CodeSerializer,
+    ConfirmationSerializer,
+    PasswordChangeSerializer,
+    RecoveryKeySerializer,
+)
 from .sessions import close_sessions, keep_session
+from .totp import confirmed_device, new_backup_codes, start_setup, use_totp_code
 
 
 def lock_and_confirm(request: Request, auth_key: str) -> None:
@@ -42,6 +48,54 @@ def change_password(request: Request) -> Response:
         close_sessions(user, keep=request.session.session_key)
         record(request, user, Event.PASSWORD_CHANGED)
     keep_session(request._request, user)
+    return Response(status=204)
+
+
+@api_view(["POST"])
+def start_two_factor(request: Request) -> Response:
+    """Needs the Master Password: an open session alone must not be enough to tie the account to
+    someone else's authenticator app."""
+    data = validated(ConfirmationSerializer, request)
+    with transaction.atomic():
+        lock_and_confirm(request, data["auth_key"])
+        if confirmed_device(request.user):
+            raise ApiError("two_factor_on", 409)
+        setup = start_setup(request.user)
+    return Response(setup)
+
+
+@api_view(["POST"])
+def confirm_two_factor(request: Request) -> Response:
+    """2FA is on once a code of the app is right, so a mistyped secret cannot lock the user out."""
+    code = validated(CodeSerializer, request)["code"]
+    user = request.user
+    with transaction.atomic():
+        device = TotpDevice.objects.select_for_update().filter(user=user).first()
+        if device is None:
+            raise ApiError("two_factor_not_started", 409)
+        if device.confirmed_at:
+            raise ApiError("two_factor_on", 409)
+        if not use_totp_code(device, code):
+            raise ApiError("code_invalid")
+        device.confirmed_at = timezone.now()
+        device.save(update_fields=["confirmed_at"])
+        codes = new_backup_codes(user)
+        record(request, user, Event.TWO_FACTOR_ENABLED)
+    return Response({"backup_codes": codes})
+
+
+@api_view(["POST"])
+def disable_two_factor(request: Request) -> Response:
+    """A POST and not a DELETE, because the login key goes in the body."""
+    data = validated(ConfirmationSerializer, request)
+    user = request.user
+    with transaction.atomic():
+        lock_and_confirm(request, data["auth_key"])
+        was_on = confirmed_device(user) is not None
+        TotpDevice.objects.filter(user=user).delete()
+        BackupCode.objects.filter(user=user).delete()
+        if was_on:
+            record(request, user, Event.TWO_FACTOR_DISABLED)
     return Response(status=204)
 
 

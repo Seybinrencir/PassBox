@@ -5,6 +5,8 @@ import { ApiError, request } from "./client";
 export interface Account extends KdfSettings {
   email: string;
   is_admin: boolean;
+  /** Null while two-step verification is off. */
+  two_factor: { backup_codes_left: number } | null;
 }
 
 /** Everything that the server gets to know about a new account. */

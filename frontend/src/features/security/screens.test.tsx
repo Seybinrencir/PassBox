@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import * as api from "../../api/security";
 import { I18nProvider } from "../../i18n/I18nProvider";
+import type { Account } from "../../api/account";
 import { HistoryPage } from "./HistoryPage";
+import { SecurityPage } from "./SecurityPage";
 import { SessionsPage } from "./SessionsPage";
 
 vi.mock("../../api/security");
@@ -92,7 +94,10 @@ it("closes all other sessions", async () => {
   show(<SessionsPage />);
   fireEvent.click(await screen.findByRole("button", { name: "Close all other sessions" }));
   expect(await screen.findByText("All other sessions were closed.")).toBeDefined();
-  expect(api.listSessions).toHaveBeenCalledTimes(2);
+  // The list is loaded again after the text is shown.
+  await vi.waitFor(() => {
+    expect(api.listSessions).toHaveBeenCalledTimes(2);
+  });
 });
 
 it("shows the history page by page", async () => {
@@ -116,4 +121,15 @@ it("shows the history page by page", async () => {
   expect(await screen.findByText("Another change to the account")).toBeDefined();
   expect(api.getHistory).toHaveBeenLastCalledWith("1");
   expect(screen.queryByRole("button", { name: "Show older events" })).toBeNull();
+});
+
+it.each([
+  [null, /^Off\./, "Turn on two-step verification"],
+  [{ backup_codes_left: 7 }, /^On\. Backup codes left: 7\.$/, "Manage two-step verification"],
+])("shows whether 2FA is on", (twoFactor, text, link) => {
+  show(<SecurityPage account={{ two_factor: twoFactor } as Account} />);
+  expect(screen.getByText(text)).toBeDefined();
+  expect(screen.getByRole("link", { name: link }).getAttribute("href")).toBe(
+    "/security/two-factor",
+  );
 });

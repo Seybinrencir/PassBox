@@ -1,17 +1,31 @@
 import type { ReactNode } from "react";
+import type { Account } from "../../api/account";
 import { ButtonLink } from "../../components/Button";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { BackLink } from "../vault/BackLink";
 
-export function SecurityPage() {
+export function SecurityPage({ account }: { account: Account }) {
   const { t } = useI18n();
+  const twoFactor = account.two_factor;
   return (
     <Page title={t("security.title")}>
       <div className="mt-6 divide-y divide-line border-y border-line">
         <Section title={t("field.masterPassword")} text={t("security.password.text")}>
           <ButtonLink to="/security/password" look="secondary" size="small">
             {t("security.password.open")}
+          </ButtonLink>
+        </Section>
+        <Section
+          title={t("twoFactor.title")}
+          text={
+            twoFactor
+              ? t("security.twoFactor.on", { count: String(twoFactor.backup_codes_left) })
+              : t("security.twoFactor.off")
+          }
+        >
+          <ButtonLink to="/security/two-factor" look="secondary" size="small">
+            {t(twoFactor ? "security.twoFactor.manage" : "security.twoFactor.setUp")}
           </ButtonLink>
         </Section>
         <Section title={t("field.recoveryKey")} text={t("security.recoveryKey.text")}>

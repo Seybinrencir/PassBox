@@ -18,7 +18,8 @@ it("a new account can log in, unlock and recover with what the server has stored
   if (!master || !recovery) throw new Error("A copy of the vault key is missing.");
   const { kdf_salt, kdf_params } = data;
   vi.mocked(api.getKdfSettings).mockResolvedValue({ kdf_salt, kdf_params });
-  vi.mocked(api.getAccount).mockResolvedValue({ email, is_admin: false, kdf_salt, kdf_params });
+  const account = { email, is_admin: false, two_factor: null, kdf_salt, kdf_params };
+  vi.mocked(api.getAccount).mockResolvedValue(account);
   vi.mocked(api.getVault).mockResolvedValue({ id: data.vault_id, key: master });
   vi.mocked(api.logIn).mockImplementation((_email, key) =>
     key === data.auth_key
