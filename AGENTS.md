@@ -371,15 +371,15 @@ Exit tests:
 
 Result: the user adds, finds, edits and copies items of five types.
 
-- [ ] The `VaultItem` model and its API; every query is filtered by the owner of the vault, and the list comes 200 items at a time
-- [ ] The item ID is created in the browser; 409 if the `revision` does not match. The answer carries the current item; the form keeps what the user typed and lets them choose which version stays
-- [ ] Limits: 64 KB per item, 5,000 items per user
-- [ ] Form, list and detail screens for the five types; folders and favorites
-- [ ] Search runs in the browser, over the items decrypted after unlocking. It ignores case and accents, so `isik` finds `Işık`, and it looks at every field except passwords, keys and passphrases
-- [ ] Password generator: length, character types, uniform randomness; each chosen character type appears at least once
-- [ ] A copied secret is cleared from the clipboard after 30 seconds
+- [x] The `VaultItem` model and its API; every query is filtered by the owner of the vault, and the list comes 200 items at a time
+- [x] The item ID is created in the browser; 409 if the `revision` does not match. The answer carries the current item; the form keeps what the user typed, names the fields that the other version changed, and lets them choose which version stays
+- [x] Limits: 64 KB per item, 5,000 items per user
+- [x] Form, list and detail screens for the five types; folders and favorites. The list draws 100 rows at a time and the next ones when the user scrolls to them
+- [x] Search runs in the browser, over the items decrypted after unlocking. It ignores case and accents, so `isik` finds `Işık`, and it looks at every field except passwords, keys and passphrases
+- [x] Password generator for the passwords of logins, SSH and databases: length, character types, uniform randomness; each chosen character type appears at least once
+- [x] A copied secret is cleared from the clipboard after 30 seconds
 
-Files: `backend/apps/vault/`, `backend/tests/test_isolation.py`, `frontend/src/api/vault.ts`, `frontend/src/crypto/generator.ts`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
+Files: `backend/apps/vault/`, `backend/tests/test_isolation.py`, `frontend/src/api/vault.ts`, `frontend/src/crypto/generator.ts`, `frontend/src/components/clipboard.ts`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
 
 Exit tests:
 
