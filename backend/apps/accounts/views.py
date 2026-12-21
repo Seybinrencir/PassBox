@@ -41,9 +41,9 @@ DEFAULT_KDF_PARAMS = {
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def csrf(request: Request) -> Response:
-    """The middleware adds the cookie to the response once the token has been asked for."""
-    get_token(request._request)
-    return Response(status=204)
+    """Asking for the token makes the middleware set the cookie. The token is in the answer as well,
+    because WebKit can take a moment to show the page a cookie that an answer has just set."""
+    return Response({"token": get_token(request._request)})
 
 
 @api_view(["POST"])

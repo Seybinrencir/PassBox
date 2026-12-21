@@ -56,6 +56,19 @@ def test_a_login_from_another_site_is_refused(browser):
     assert (response.status_code, response.json()) == (403, {"code": "csrf_failed"})
 
 
+@pytest.mark.usefixtures("user")
+def test_the_token_in_the_answer_works_only_with_its_own_cookie(browser):
+    def login(token: str):
+        body = {"email": EMAIL, "auth_key": KEY}
+        headers = {"X-CSRFToken": token}
+        return browser.client.post("/api/v1/auth/login/", body, "application/json", headers=headers)
+
+    someone_else = Browser("198.51.100.4").get("auth/csrf/").json()["token"]
+    token = browser.get("auth/csrf/").json()["token"]
+    assert login(someone_else).status_code == 403
+    assert login(token).status_code == 204
+
+
 def test_login_opens_a_session_for_seven_days(browser, user):
     response = browser.login(" AYSE@example.com ", KEY)
     assert (response.status_code, response.content) == (204, b"")

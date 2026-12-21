@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onSessionEnd, request } from "./client";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -61,6 +61,61 @@ it("asks for a single CSRF token if two requests start at the same time", async 
   document.cookie = "csrftoken=; max-age=0";
   await request("POST", "auth/login/");
   expect(sentTokens().slice(3)).toEqual([null, "2"]);
+});
+
+it("takes the token from the answer, while WebKit does not show the page the new cookie yet", async () => {
+  document.cookie = "csrftoken=; max-age=0";
+  fetchMock.mockImplementation((url) =>
+    Promise.resolve(answer(url === "/api/v1/auth/csrf/" ? { token: "from-answer" } : {})),
+  );
+  await request("POST", "auth/prelogin/");
+  expect(sentTokens()).toEqual([null, "from-answer"]);
+});
+
+describe("when the server refuses the token of the cookie", () => {
+  const refused = () => answer({ code: "csrf_failed" }, 403);
+
+  it("does not send the request a third time", async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(url === "/api/v1/auth/csrf/" ? answer({ token: "current" }) : refused()),
+    );
+    await expect(request("POST", "auth/login/")).rejects.toMatchObject({ code: "csrf_failed" });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/v1/auth/login/",
+      "/api/v1/auth/csrf/",
+      "/api/v1/auth/login/",
+    ]);
+  });
+
+  it("does not send it again if the token came from the server", async () => {
+    document.cookie = "csrftoken=; max-age=0";
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(url === "/api/v1/auth/csrf/" ? answer({ token: "current" }) : refused()),
+    );
+    await expect(request("POST", "auth/login/")).rejects.toMatchObject({ code: "csrf_failed" });
+    expect(sentTokens()).toEqual([null, "current"]);
+  });
+
+  it("does not send it again for another refusal", async () => {
+    fetchMock.mockResolvedValue(answer({ code: "permission_denied" }, 403));
+    await expect(request("POST", "account/2fa/")).rejects.toMatchObject({
+      code: "permission_denied",
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("sends it once more with the token of the server", async () => {
+    // WebKit can still show the page the token from before the login.
+    fetchMock
+      .mockResolvedValueOnce(refused())
+      .mockResolvedValueOnce(answer({ token: "current" }))
+      .mockResolvedValueOnce(answer({ two_factor: true }));
+    await expect(request("POST", "auth/login/", { email: "ayse@example.com" })).resolves.toEqual({
+      two_factor: true,
+    });
+    expect(sentTokens()).toEqual(["first", null, "current"]);
+    expect(fetchMock.mock.calls[2]?.[1]?.body).toBe('{"email":"ayse@example.com"}');
+  });
 });
 
 it.each([

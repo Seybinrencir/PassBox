@@ -18,7 +18,7 @@ export class ApiError extends Error {
 const timeout = 20_000;
 const sessionEndListeners = new Set<() => void>();
 // Shared, because two answers at the same time would set two different tokens.
-let tokenRequest: Promise<unknown> | null = null;
+let tokenRequest: Promise<string> | null = null;
 
 /** Calls the listener when the server does not know the session any more. Returns how to stop. */
 export function onSessionEnd(listener: () => void): () => void {
@@ -28,20 +28,37 @@ export function onSessionEnd(listener: () => void): () => void {
   };
 }
 
+interface Answer {
+  status: number;
+  body: unknown;
+}
+
 export async function request(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body: object = {},
 ): Promise<unknown> {
+  if (method === "GET") return result(await send(method, path, body, null));
+  const cookie = csrfToken();
+  let answer = await send(method, path, body, cookie || (await serverToken()));
+  // For a moment after an answer has set a new token, WebKit can still show the page the old one,
+  // for example right after login. The server's copy does not depend on that. A refused request
+  // did nothing on the server, so it is sent once more.
+  if (cookie && answer.status === 403 && errorCode(answer) === "csrf_failed") {
+    answer = await send(method, path, body, await serverToken());
+  }
+  return result(answer);
+}
+
+async function send(
+  method: string,
+  path: string,
+  body: object,
+  token: string | null,
+): Promise<Answer> {
   const options: RequestInit = { method, signal: AbortSignal.timeout(timeout) };
-  if (method !== "GET") {
-    if (!csrfToken()) {
-      tokenRequest ??= request("GET", "auth/csrf/").finally(() => {
-        tokenRequest = null;
-      });
-      await tokenRequest;
-    }
-    const headers: Record<string, string> = { "X-CSRFToken": csrfToken() };
+  if (token !== null) {
+    const headers: Record<string, string> = { "X-CSRFToken": token };
     // A proxy may drop the body of a DELETE request, so what it needs goes into the address.
     if (method !== "DELETE") {
       headers["Content-Type"] = "application/json";
@@ -49,21 +66,35 @@ export async function request(
     }
     options.headers = headers;
   }
-
-  let response: Response;
-  let text: string;
   try {
-    response = await fetch(`/api/v1/${path}`, options);
-    text = await response.text();
+    const response = await fetch(`/api/v1/${path}`, options);
+    return { status: response.status, body: parse(await response.text()) };
   } catch {
     throw new ApiError("network");
   }
-  const answer = parse(text);
-  if (response.ok) return answer;
+}
 
-  const code = errorCode(answer, response.status);
+function result(answer: Answer): unknown {
+  if (answer.status >= 200 && answer.status < 300) return answer.body;
+  const code = errorCode(answer);
   if (code === "not_authenticated") for (const listener of sessionEndListeners) listener();
-  throw new ApiError(code, response.status, answer);
+  throw new ApiError(code, answer.status, answer.body);
+}
+
+/**
+ * The token in the answer of the server. WebKit can take a moment to show the page the cookie that
+ * the same answer sets.
+ */
+function serverToken(): Promise<string> {
+  tokenRequest ??= request("GET", "auth/csrf/")
+    .then((body) => {
+      const token = typeof body === "object" && body && "token" in body ? body.token : null;
+      return typeof token === "string" ? token : csrfToken();
+    })
+    .finally(() => {
+      tokenRequest = null;
+    });
+  return tokenRequest;
 }
 
 /** Read again for every request, because the server changes the token at login. */
@@ -82,9 +113,9 @@ function parse(text: string): unknown {
   }
 }
 
-function errorCode(answer: unknown, status: number): string {
-  if (typeof answer === "object" && answer && "code" in answer && typeof answer.code === "string") {
-    return answer.code;
+function errorCode({ status, body }: Answer): string {
+  if (typeof body === "object" && body && "code" in body && typeof body.code === "string") {
+    return body.code;
   }
   // Without a code, the answer is a page from Nginx: too many requests, or Django does not run.
   if (status === 429) return "too_many_requests";

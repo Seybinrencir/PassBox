@@ -279,7 +279,7 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 
 | Area | Endpoint | Method | Job |
 | --- | --- | --- | --- |
-| Login | `auth/csrf/` | GET | Gives the CSRF cookie |
+| Login | `auth/csrf/` | GET | Gives the CSRF cookie, and the token in the answer as well |
 | Login | `auth/prelogin/` | POST | Gives the salt and the KDF settings |
 | Login | `auth/invite/` | POST | Gives the address that a valid invite belongs to |
 | Login | `auth/register/` | POST | Creates an account by invite or public registration |

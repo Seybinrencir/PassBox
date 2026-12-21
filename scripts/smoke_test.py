@@ -488,7 +488,7 @@ def forged_addresses_do_not_escape_the_lockout(stack: Stack) -> None:
 def login_requests_are_limited(stack: Stack) -> None:
     """too many login requests from one address are refused"""
     answers = [stack.request(f"{AUTH}csrf/").status for _ in range(60)]
-    assert answers[:30] == [204] * 30, answers
+    assert answers[:30] == [200] * 30, answers
     assert 429 in answers, answers
     # Another spelling of the address does not help, and the rest of PassBox keeps working.
     assert stack.request("/api/v1/%61uth/csrf/").status == 429
