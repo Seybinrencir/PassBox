@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/Button";
 import { CopyButton } from "../../components/CopyButton";
@@ -304,7 +304,11 @@ function DeleteItem({
 } & Deleting) {
   const { t } = useI18n();
   const store = useVaultStore();
+  const questionId = useId();
   const [asking, setAsking] = useState(false);
+  // The buttons that a keyboard was on disappear, so the focus is moved to the one that replaces
+  // them: Cancel when the question opens, Delete again when it closes.
+  const [answered, setAnswered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
 
@@ -319,6 +323,7 @@ function DeleteItem({
       onDeleting(null);
       setBusy(false);
       setAsking(false);
+      setAnswered(true);
       if (caught instanceof ItemConflict) onConflict();
       else setError(errorText(caught));
     }
@@ -327,16 +332,18 @@ function DeleteItem({
   return (
     <div className="mt-8 border-t border-line pt-6">
       {asking ? (
-        <div role="group" aria-labelledby="delete-question" className="space-y-3">
-          <p id="delete-question">{t(question)}</p>
+        <div role="group" aria-labelledby={questionId} className="space-y-3">
+          <p id={questionId}>{t(question)}</p>
           <div className="flex flex-wrap gap-3">
             <Button look="danger" aria-disabled={busy} onClick={() => void remove()}>
               {t(busy ? "form.busy" : "item.deleteYes")}
             </Button>
             <Button
               look="secondary"
+              autoFocus
               onClick={() => {
                 setAsking(false);
+                setAnswered(true);
               }}
             >
               {t("item.cancel")}
@@ -346,6 +353,7 @@ function DeleteItem({
       ) : (
         <Button
           look="secondary"
+          autoFocus={answered}
           onClick={() => {
             setAsking(true);
           }}

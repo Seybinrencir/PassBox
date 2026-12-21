@@ -23,6 +23,7 @@ import {
   type FieldSpec,
   type ItemType,
 } from "./itemTypes";
+import { BackLink } from "./BackLink";
 import { ItemMissing } from "./ItemMissing";
 import { PasswordGenerator } from "./PasswordGenerator";
 import { useLeave, useStillShown } from "./navigation";
@@ -52,6 +53,7 @@ export function NewItemMenu() {
           </li>
         ))}
       </ul>
+      <BackLink />
     </Page>
   );
 }
