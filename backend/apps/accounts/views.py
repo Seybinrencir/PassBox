@@ -12,6 +12,7 @@ from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.security.sessions import open_session
 from config.api import ApiError, validated
 
 from .models import Invite, PendingRegistration, User
@@ -75,7 +76,7 @@ def register(request: Request) -> Response:
     if found is None:
         raise ApiError("invite_invalid")
     if not settings.EMAIL_HOST:
-        create_account(found, hash_keys(data))
+        create_account(found, hash_keys(data), request=request)
         return Response({"verification": None}, status=201)
 
     # From here on nothing may depend on whether the address is registered, not even the time it
@@ -109,7 +110,7 @@ def verify_email(request: Request) -> Response:
         raise ApiError("code_expired")
     if not constant_time_compare(re.sub(r"[\s-]", "", data["code"]), registration.code):
         raise ApiError("code_invalid")
-    create_account(registration.invite, registration.data, email_verified_at=now)
+    create_account(registration.invite, registration.data, email_verified_at=now, request=request)
     return Response(status=204)
 
 
@@ -122,7 +123,7 @@ def login(request: Request) -> Response:
     user = auth.authenticate(request._request, email=data["email"], password=data["auth_key"])
     if user is None:
         raise ApiError("invalid_credentials")
-    auth.login(request._request, user)
+    open_session(request._request, user)
     return Response(status=204)
 
 

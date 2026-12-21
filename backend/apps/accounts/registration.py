@@ -4,8 +4,10 @@ from datetime import datetime
 
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
+from django.http import HttpRequest
 from django.utils import timezone
 
+from apps.audit.history import Event, record
 from apps.security.models import RecoveryKit, hash_recovery_key
 from apps.vault.models import Vault, VaultKey
 from config.api import ApiError
@@ -26,8 +28,14 @@ def hash_keys(data: dict) -> dict:
 
 
 def create_account(
-    invite: Invite, data: dict, *, email_verified_at: datetime | None = None
+    invite: Invite,
+    data: dict,
+    *,
+    email_verified_at: datetime | None = None,
+    request: HttpRequest | None = None,
 ) -> None:
+    """`request` is the one of the browser that registers, which its first login will not call a new
+    device."""
     with transaction.atomic():
         # Locked, so that two requests at the same time cannot use the same invite.
         locked = Invite.objects.open().select_for_update().filter(pk=invite.pk).first()
@@ -49,3 +57,5 @@ def create_account(
         locked.save(update_fields=["used_at"])
         locked.registrations.all().delete()
         Invite.objects.filter(email=locked.email, used_at=None).delete()
+        if request is not None:
+            record(request, user, Event.REGISTERED)

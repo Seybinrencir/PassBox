@@ -3,11 +3,15 @@
 import json
 import re
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import pytest
+from django.contrib.sessions.models import Session
 from django.urls import URLPattern, get_resolver
 
 from apps.accounts.models import User
+from apps.security.models import UserSession
 from apps.vault.models import VaultItem
 
 from .conftest import Browser, create_user, item_data, random_base64
@@ -26,10 +30,13 @@ PUBLIC = {
 FOR_USERS = {
     "auth/logout/": "POST",
     "account/": "GET",
+    "account/sessions/": "GET, DELETE",
+    "account/audit/": "GET",
     "vaults/": "GET",
 }
 # Their address holds the IDs of a user's data. Someone else's IDs give 404, whatever the method.
 FOR_OWNERS = {
+    "account/sessions/<uuid:session_id>/": "DELETE",
     "vaults/<uuid:vault_id>/items/": "GET, POST",
     "vaults/<uuid:vault_id>/items/<uuid:item_id>/": "PUT, DELETE",
 }
@@ -116,36 +123,67 @@ def add_item(user: User, **changes) -> VaultItem:
     return VaultItem.objects.create(vault=user.vault, **data)
 
 
+@dataclass
+class Target:
+    """Mehmet's data behind an address, and a request to it that works for him."""
+
+    ids: dict
+    body: str
+    query: str
+    # What Ahmet's requests must leave as it was.
+    snapshot: Callable[[], list]
+    # Mehmet's IDs together with Ahmet's own, which must not lead to Mehmet's data either.
+    mixed: tuple[dict, ...] = ()
+
+
+def target(route: str, method: str, ahmet: User, mehmet: User) -> Target:
+    if route.startswith("vaults/"):
+        item = add_item(mehmet, revision=4)
+        mixed = [{"vault_id": ahmet.vault.id, "item_id": item.id}] if "item_id" in route else []
+        return Target(
+            ids={"vault_id": mehmet.vault.id, "item_id": item.id},
+            # A new item for POST, the next revision for PUT and the current one for DELETE.
+            body=json.dumps(item_data(revision=1 if method == "POST" else 5)),
+            query=f"?revision={item.revision}",
+            snapshot=lambda: list(VaultItem.objects.values()),
+            mixed=tuple(mixed),
+        )
+    if route.startswith("account/sessions/"):
+        listed = UserSession.objects.get(user=mehmet)
+        return Target(
+            ids={"session_id": listed.id},
+            body="{}",
+            query="",
+            snapshot=lambda: [
+                list(UserSession.objects.filter(user=mehmet).values()),
+                list(Session.objects.filter(pk=listed.session_id).values()),
+            ],
+        )
+    raise AssertionError(f"Add Mehmet's data behind {route} to this test.")
+
+
 @pytest.mark.parametrize("method", METHODS)
 @pytest.mark.parametrize("route", FOR_OWNERS)
-def test_someone_elses_vault_is_not_found(route, method):
+def test_someone_elses_data_is_not_found(route, method):
     """Ahmet gets the same answer as for IDs that do not exist, and Mehmet's data stays as it was.
 
     The requests are complete: the same request from Mehmet works.
     """
     ahmet, as_ahmet = logged_in("ahmet@example.com")
     mehmet, as_mehmet = logged_in("mehmet@example.com")
-    target = add_item(mehmet, revision=4)
-    # A new item for POST, the next revision for PUT and the current one for DELETE.
-    body = json.dumps(item_data(revision=1 if method == "POST" else 5))
-    query = f"?revision={target.revision}"
-    attempts = [
-        {"vault_id": mehmet.vault.id, "item_id": target.id},
-        {"vault_id": uuid.uuid4(), "item_id": uuid.uuid4()},
-    ]
-    if "<uuid:item_id>" in route:
-        # Ahmet's own vault does not hold Mehmet's item.
-        attempts += [{"vault_id": ahmet.vault.id, "item_id": target.id}]
-    before = list(VaultItem.objects.values())
+    theirs = target(route, method, ahmet, mehmet)
+    made_up = {name: uuid.uuid4() for name in theirs.ids}
+    before = theirs.snapshot()
 
-    for ids in attempts:
-        response = request(as_ahmet, method, address(route, **ids) + query, body=body)
+    for ids in (theirs.ids, made_up, *theirs.mixed):
+        path = address(route, **ids) + theirs.query
+        response = request(as_ahmet, method, path, body=theirs.body)
         assert response.status_code == 404, ids
         assert method == "HEAD" or response.json() == {"code": "not_found"}
-    assert list(VaultItem.objects.values()) == before
+    assert theirs.snapshot() == before
 
-    path = address(route, vault_id=mehmet.vault.id, item_id=target.id) + query
-    assert request(as_mehmet, method, path, body=body).status_code in {200, 201, 204, 405}
+    path = address(route, **theirs.ids) + theirs.query
+    assert request(as_mehmet, method, path, body=theirs.body).status_code in {200, 201, 204, 405}
 
 
 def test_an_id_that_another_vault_uses_means_nothing_in_yours():
@@ -164,10 +202,18 @@ def test_everyone_sees_only_their_own_data():
         user, browser = logged_in(email)
         item = add_item(user)
         items = browser.get(f"vaults/{user.vault.id}/items/").json()
-        people[email] = user, item, items, browser.get("account/").json(), browser.get("vaults/")
+        sessions = browser.get("account/sessions/").json()
+        history = browser.get("account/audit/").json()["events"]
+        people[email] = (
+            *(user, item, items, browser.get("account/").json(), browser.get("vaults/")),
+            *(sessions, history),
+        )
 
-    for email, (user, item, items, account, vaults) in people.items():
+    for email, (user, item, items, account, vaults, sessions, history) in people.items():
         assert (account["email"], account["kdf_salt"]) == (email, user.kdf_salt)
+        own = str(UserSession.objects.get(user=user).id)
+        assert [(session["id"], session["current"]) for session in sessions] == [(own, True)]
+        assert [event["event"] for event in history] == ["new_device"]
         master = user.vault.keys.get(kind="master")
         assert vaults.json() == [
             {

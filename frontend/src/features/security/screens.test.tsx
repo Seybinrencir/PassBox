@@ -1,0 +1,119 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "../../api/client";
+import * as api from "../../api/security";
+import { I18nProvider } from "../../i18n/I18nProvider";
+import { HistoryPage } from "./HistoryPage";
+import { SessionsPage } from "./SessionsPage";
+
+vi.mock("../../api/security");
+
+const laptop: api.SessionInfo = {
+  id: "laptop",
+  current: true,
+  created_at: "2026-12-20T09:00:00Z",
+  last_seen_at: "2026-12-21T10:00:00Z",
+  ip: "203.0.113.7",
+  browser: "Firefox",
+  os: "Windows",
+};
+const phone: api.SessionInfo = {
+  ...laptop,
+  id: "phone",
+  current: false,
+  ip: "198.51.100.4",
+  browser: null,
+  os: "Android",
+};
+
+beforeEach(() => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["en"]);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+function show(page: React.ReactNode) {
+  render(
+    <I18nProvider>
+      <MemoryRouter>{page}</MemoryRouter>
+    </I18nProvider>,
+  );
+}
+
+it("lists the sessions and marks this one", async () => {
+  vi.mocked(api.listSessions).mockResolvedValue([laptop, phone]);
+  show(<SessionsPage />);
+  const [mine, other] = await screen.findAllByRole("listitem");
+  expect(mine?.textContent).toMatch(/^Firefox on WindowsThis deviceLast used: .* · 203\.0\.113\.7/);
+  expect(other?.textContent).toMatch(/^Unknown browser on AndroidLast used: .* · 198\.51\.100\.4/);
+  // This session is closed by logging out.
+  expect(within(mine as HTMLElement).queryByRole("button")).toBeNull();
+});
+
+it("closes a session and shows the list again", async () => {
+  vi.mocked(api.listSessions).mockResolvedValueOnce([laptop, phone]).mockResolvedValue([laptop]);
+  vi.mocked(api.closeSession).mockResolvedValue();
+  show(<SessionsPage />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Close the session: Unknown browser on Android" }),
+  );
+  expect(await screen.findByText("The session was closed.")).toBeDefined();
+  expect(api.closeSession).toHaveBeenCalledWith("phone");
+  await vi.waitFor(() => {
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+  // Nothing else is left to close.
+  expect(screen.queryByRole("button", { name: "Close all other sessions" })).toBeNull();
+});
+
+it("takes a session that is gone already for closed", async () => {
+  vi.mocked(api.listSessions).mockResolvedValue([laptop, phone]);
+  vi.mocked(api.closeSession).mockRejectedValue(new ApiError("not_found", 404));
+  show(<SessionsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Close the session/ }));
+  expect(await screen.findByText("The session was closed.")).toBeDefined();
+});
+
+it("says why a session could not be closed", async () => {
+  vi.mocked(api.listSessions).mockResolvedValue([laptop, phone]);
+  vi.mocked(api.closeSession).mockRejectedValue(new ApiError("network"));
+  show(<SessionsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Close the session/ }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/cannot be reached/);
+});
+
+it("closes all other sessions", async () => {
+  vi.mocked(api.listSessions).mockResolvedValue([laptop, phone]);
+  vi.mocked(api.closeOtherSessions).mockResolvedValue();
+  show(<SessionsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Close all other sessions" }));
+  expect(await screen.findByText("All other sessions were closed.")).toBeDefined();
+  expect(api.listSessions).toHaveBeenCalledTimes(2);
+});
+
+it("shows the history page by page", async () => {
+  const event = (id: string, name: string): api.HistoryEvent => ({
+    id,
+    event: name,
+    created_at: "2026-12-21T10:00:00Z",
+    ip: null,
+    browser: "Safari",
+    os: "iOS",
+  });
+  vi.mocked(api.getHistory)
+    .mockResolvedValueOnce({ events: [event("1", "new_device")], next: "1" })
+    .mockResolvedValueOnce({ events: [event("2", "admin_did_something")], next: null });
+  show(<HistoryPage />);
+  expect(await screen.findByText("Logged in from a new device")).toBeDefined();
+  expect(screen.getByRole("listitem").textContent).toMatch(/ · Safari on iOS$/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Show older events" }));
+  // An event that this interface does not know yet.
+  expect(await screen.findByText("Another change to the account")).toBeDefined();
+  expect(api.getHistory).toHaveBeenLastCalledWith("1");
+  expect(screen.queryByRole("button", { name: "Show older events" })).toBeNull();
+});

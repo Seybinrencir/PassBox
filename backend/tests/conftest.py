@@ -67,11 +67,16 @@ def create_user(email: str, *, is_admin: bool = False, **changes) -> User:
     return User.objects.get(email=email)
 
 
+FIREFOX = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0"
+
+
 class Browser:
     """Keeps cookies and sends the CSRF token, like frontend/src/api/client.ts."""
 
-    def __init__(self, address: str = "203.0.113.7") -> None:
-        self.client = Client(enforce_csrf_checks=True, REMOTE_ADDR=address)
+    def __init__(self, address: str = "203.0.113.7", user_agent: str = FIREFOX) -> None:
+        self.client = Client(
+            enforce_csrf_checks=True, REMOTE_ADDR=address, HTTP_USER_AGENT=user_agent
+        )
 
     def get(self, path: str) -> HttpResponse:
         return self.client.get(f"/api/v1/{path}")

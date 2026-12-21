@@ -1,7 +1,10 @@
 import hashlib
+import uuid
 
 from django.conf import settings
+from django.contrib.sessions.models import Session
 from django.db import models
+from django.utils import timezone
 
 
 def hash_recovery_key(auth_key: str) -> str:
@@ -20,3 +23,18 @@ class RecoveryKit(models.Model):
 
     def __str__(self) -> str:
         return f"Recovery kit of {self.user_id}"
+
+
+class UserSession(models.Model):
+    """A login on the user's list of sessions. It goes away together with its Django session."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    session = models.OneToOneField(Session, on_delete=models.CASCADE, related_name="+")
+    user_agent = models.CharField(max_length=512, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"Session {self.id} of {self.user_id}"
