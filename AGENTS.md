@@ -4,7 +4,9 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 4 (Vault) has not started.** It starts when the project owner approves it.
+**Phase 5 (Account security) has not started.** It starts when the project owner approves it.
+
+Phase 4 (Vault) was completed on 2026-12-21. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. On a laptop, a real installation unlocks a vault of 2,000 items and lists them in 2.1 to 3.4 seconds, depending on the browser, and a search answers in less than 0.4 seconds.
 
 Phase 3 (Account and session) was completed on 2026-12-20. The project owner accepted the changes to the plan the same day. The exit tests pass locally and in GitHub Actions with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email. They have not been run on a real phone yet.
 
@@ -19,7 +21,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 1. Infrastructure | An empty app opens on the server over HTTPS | Done (2026-12-19) |
 | 2. Encryption engine | Key derivation, item encryption and recovery pass their tests | Done (2026-12-20) |
 | 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
-| 4. Vault | Items of five types can be added, edited and searched | Not started |
+| 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
 | 5. Account security | 2FA, password change, recovery and session management work | Not started |
 | 6. Admin panel | The admin manages users, invites and the system status | Not started |
 | 7. Release | Backups, hardening, documents and security tests are complete | Not started |
@@ -208,6 +210,7 @@ The admin can reset the 2FA of a user who has lost both the 2FA device and the b
 - JavaScript memory cannot be wiped with certainty. Key bytes are zeroed, but copies of the password text can stay in memory for a while.
 - If email is not set up and 2FA is off, anyone who gets hold of the Recovery Key can take over the account with that alone, and the user is not notified.
 - If the Master Password and the Recovery Key are both lost, the vault can never be opened again.
+- PassBox clears a copied secret from the clipboard only while its page is open. Firefox and Safari let a page write to the clipboard only right after a click or a key press, so there the secret is cleared at the first one after the 30 seconds. The clipboard history of the system, such as Windows' Win+V or a phone keyboard, can keep a copy.
 
 ## Item types
 
@@ -220,6 +223,8 @@ All five types are open to every user; everyone picks what they need from the "N
 | SSH | Name, host, port, user, password or private key, key passphrase, notes | Copies a ready `ssh` command |
 | Database | Name, database type, host, port, database name, user, password, notes | Copies the connection address |
 | Secure note | Name, text | Secrets that do not fit the other types |
+
+A folder is an item too, with only a name. Deleting a folder does not delete the items in it; they are shown without a folder.
 
 ## Data model
 
@@ -237,7 +242,7 @@ Fourteen tables are spread over five Django apps. The name, type and folder of a
 | security | `RecoveryKit` | user, auth_key_hash, created_at | Verification of the Recovery Key |
 | vault | `Vault` | id (UUID), owner, created_at | One vault per user in the first release; the browser creates its ID |
 | vault | `VaultKey` | vault, kind, wrapped_key, nonce, version | Two rows per vault: `master` and `recovery` |
-| vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Folders are encrypted items here too |
+| vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Folders are encrypted items here too. The browser creates the ID, which is unique only within its vault: the primary key is the vault and the ID |
 | audit | `AuditLog` | user, event, target_id, ip, user_agent, created_at | No content is written; deleted after 180 days |
 | instance | `InstanceSettings` | registration_mode, require_2fa | A single row |
 | instance | `BackupRun` | started_at, finished_at, status, size_bytes | Status of the last backup in the panel |
@@ -248,7 +253,7 @@ Fourteen tables are spread over five Django apps. The name, type and folder of a
 
 ## API
 
-All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an open session. An ID that belongs to someone else always returns 404, so that not even its existence is revealed.
+All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an open session. An ID that belongs to someone else always returns 404, whatever the method, so that not even its existence is revealed.
 
 | Area | Endpoint | Method | Job |
 | --- | --- | --- | --- |
@@ -272,8 +277,8 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | Account | `account/sessions/{id}/` | DELETE | Closes a single session |
 | Account | `account/audit/` | GET | The user's security history |
 | Vault | `vaults/` | GET | Gives the vault and the `master` copy of the encrypted VEK |
-| Vault | `vaults/{id}/items/` | GET, POST | Lists the encrypted items in pages or adds one |
-| Vault | `vaults/{id}/items/{item_id}/` | PUT, DELETE | Changes or deletes the item; 409 if the `revision` does not match |
+| Vault | `vaults/{id}/items/` | GET, POST | Lists the encrypted items, 200 at a time, or adds one |
+| Vault | `vaults/{id}/items/{item_id}/` | PUT, DELETE | Changes or deletes the item; 409 and the current item if the `revision` does not match |
 | Admin | `admin/users/` | GET | Lists the users |
 | Admin | `admin/users/{id}/` | PATCH, DELETE | Disables the account, grants rights or deletes it |
 | Admin | `admin/users/{id}/2fa/` | DELETE | Resets the user's 2FA |
@@ -368,22 +373,22 @@ Exit tests:
 
 Result: the user adds, finds, edits and copies items of five types.
 
-- [ ] The `VaultItem` model and its API; every query is filtered by the owner of the vault, and the list is paginated
-- [ ] The item ID is created in the browser; 409 if the `revision` does not match
-- [ ] Limits: 64 KB per item, 5,000 items per user
-- [ ] Form, list and detail screens for the five types; folders and favorites
-- [ ] Search runs in the browser, over the items decrypted after unlocking
-- [ ] Password generator: length, character types, uniform randomness
-- [ ] A copied secret is cleared from the clipboard after 30 seconds
+- [x] The `VaultItem` model and its API; every query is filtered by the owner of the vault, and the list comes 200 items at a time
+- [x] The item ID is created in the browser; 409 if the `revision` does not match. The answer carries the current item; the form keeps what the user typed, names the fields that the other version changed, and lets them choose which version stays
+- [x] Limits: 64 KB per item, 5,000 items per user
+- [x] Form, list and detail screens for the five types; folders and favorites. The list draws 100 rows at a time and the next ones when the user scrolls to them
+- [x] Search runs in the browser, over the items decrypted after unlocking. It ignores case and accents, so `isik` finds `Işık`, and it looks at every field except passwords, keys and passphrases
+- [x] Password generator for the passwords of logins, SSH and databases: length, character types, uniform randomness; each chosen character type appears at least once
+- [x] A copied secret is cleared from the clipboard after 30 seconds
 
-Files: `backend/apps/vault/`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
+Files: `backend/apps/vault/`, `backend/tests/test_isolation.py`, `frontend/src/api/vault.ts`, `frontend/src/crypto/generator.ts`, `frontend/src/components/clipboard.ts`, `frontend/src/features/vault/`, `frontend/e2e/vault.spec.ts`
 
 Exit tests:
 
-- [ ] Ahmet gets 404 for Mehmet's vault on every endpoint with every method. If a new endpoint is missing from this test, CI fails.
-- [ ] No item name, username or password appears as plain text in a database dump.
-- [ ] Changing the same item in two tabs loses no data; the second tab shows a warning.
-- [ ] Unlocking and searching run smoothly with 2,000 items.
+- [x] Ahmet gets 404 for Mehmet's vault on every endpoint with every method. If a new endpoint is missing from this test, CI fails.
+- [x] No item name, username or password appears as plain text in a database dump.
+- [x] Changing the same item in two tabs loses no data; the second tab shows a warning.
+- [x] Unlocking and searching run smoothly with 2,000 items.
 
 ### Phase 5: Account security
 
@@ -511,3 +516,4 @@ The following were not in the first text of the plan; they were worked into the 
 - The `own` HTTPS mode: on a server without a domain name and with port 80 taken, a Let's Encrypt certificate cannot be obtained without touching the site that uses that port
 - English as the language of the repository
 - With email, the account being created only after the code: an unverified account would have shown through `prelogin` and login whether an address is registered
+- Item IDs that are unique only within their vault, so an ID that another vault uses is neither refused nor revealed; the current item in the 409 answer; a search that ignores accents

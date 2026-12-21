@@ -23,7 +23,10 @@ export function fromBase64(text: string, length?: number): Bytes {
   // atob tolerates spaces, a missing "=" sign and extra bits at the end.
   const canonical = btoa(binary) === text;
   if (!canonical || binary.length !== (length ?? binary.length)) throw new CryptoError("format");
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  // A plain loop: Uint8Array.from with a function took most of the time to open 2,000 items.
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
 }
 
 /** IDs go into the AAD as text; an uppercase form would be a different text. */

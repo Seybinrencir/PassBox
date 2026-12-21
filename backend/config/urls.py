@@ -2,7 +2,7 @@ from django.urls import include, path
 
 from apps.accounts import views as accounts
 from apps.instance.views import health
-from apps.vault.views import vaults
+from apps.vault import views as vault
 
 # A new endpoint also goes into tests/test_isolation.py, which fails without it.
 api = [
@@ -15,7 +15,9 @@ api = [
     path("auth/login/", accounts.login),
     path("auth/logout/", accounts.logout),
     path("account/", accounts.account),
-    path("vaults/", vaults),
+    path("vaults/", vault.vaults),
+    path("vaults/<uuid:vault_id>/items/", vault.ItemsView.as_view()),
+    path("vaults/<uuid:vault_id>/items/<uuid:item_id>/", vault.ItemView.as_view()),
     path("admin/invites/", accounts.admin_invites),
 ]
 

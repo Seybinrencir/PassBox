@@ -18,7 +18,7 @@ export function Home() {
     case "locked":
       return <LockPage email={session.account.email} />;
     case "unlocked":
-      return <VaultPage account={session.account} />;
+      return <VaultPage account={session.account} vault={session.vault} />;
   }
 }
 

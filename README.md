@@ -6,7 +6,7 @@ A multi-user password manager that you run on your own server. Items are encrypt
 
 ## Status
 
-So far you can install PassBox, register with an invite, log in and unlock your vault. The vault is still empty: adding items comes in the next phase. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
+So far you can install PassBox, register with an invite, log in and unlock your vault, and keep logins, API keys, SSH access, databases and secure notes in it, in folders and with favorites. Two-factor authentication, password change, recovery and the admin panel come in the next phases. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
 
 ## Installation
 
@@ -33,7 +33,7 @@ docker compose exec web python manage.py create_admin_invite you@example.com
 
 Open the link in your browser and choose a Master Password. PassBox then shows your Recovery Key once. Keep it in a safe place outside PassBox: if you lose both the Master Password and the Recovery Key, nobody can open your vault again.
 
-You invite everyone else in the app, on the vault page. A link works once and is valid for 72 hours.
+You invite everyone else in the app, with "Invite someone" at the top of the vault. A link works once and is valid for 72 hours.
 
 ### Browser warning
 

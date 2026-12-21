@@ -34,3 +34,29 @@ class VaultKey(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} key of {self.vault_id}"
+
+
+class VaultItem(models.Model):
+    """An encrypted item, as defined in docs/crypto.md. Bytes are base64.
+
+    The server cannot read anything in it, not even its type or its name.
+    """
+
+    MAX_PER_VAULT = 5000
+
+    # The browser creates the ID, because the encrypted content is bound to it. It is unique only
+    # within the vault, so an ID that another vault uses is neither refused nor revealed.
+    pk = models.CompositePrimaryKey("vault", "id")
+    # The index of the primary key starts with the vault, a second one would only cost writes.
+    vault = models.ForeignKey(Vault, on_delete=models.CASCADE, related_name="items", db_index=False)
+    id = models.UUIDField()
+    version = models.PositiveSmallIntegerField()
+    # One more with every change. A change is written only over the revision that it started from,
+    # so two devices cannot overwrite each other's changes.
+    revision = models.PositiveIntegerField()
+    nonce = models.CharField(max_length=16)
+    ciphertext = models.TextField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Item {self.id} of {self.vault_id}"

@@ -2,17 +2,16 @@ import { useState } from "react";
 import { createInvite, type Invite } from "../../api/account";
 import { CopyButton } from "../../components/CopyButton";
 import { Form } from "../../components/Form";
+import { Page } from "../../components/Page";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
+import { BackLink } from "../vault/BackLink";
 
-export function InviteForm() {
+export function InvitePage() {
   const { t, language } = useI18n();
   const [invite, setInvite] = useState<Invite | null>(null);
   return (
-    <section aria-labelledby="invite-title" className="mt-12 border-t border-line pt-8">
-      <h2 id="invite-title" className="text-lg font-semibold">
-        {t("invite.title")}
-      </h2>
+    <Page title={t("invite.title")}>
       <p className="mt-2 text-muted">{t("invite.text")}</p>
       <Form
         submit="invite.submit"
@@ -40,6 +39,7 @@ export function InviteForm() {
           <CopyButton key={invite.link} text={invite.link} />
         </div>
       )}
-    </section>
+      <BackLink />
+    </Page>
   );
 }

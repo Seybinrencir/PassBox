@@ -1,9 +1,11 @@
 import base64
+import json
 import os
 import uuid
 
 import pytest
 from django.core.cache import cache
+from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpResponse
 from django.test import Client
 
@@ -42,6 +44,19 @@ def account_data(**changes) -> dict:
     }
 
 
+def item_data(**changes) -> dict:
+    """What the browser sends for a new item: one block of 256 bytes and the tag. The bytes are
+    random, the server cannot look into them anyway."""
+    return {
+        "id": str(uuid.uuid4()),
+        "version": 1,
+        "revision": 1,
+        "nonce": random_base64(12),
+        "ciphertext": random_base64(16 + 256),
+        **changes,
+    }
+
+
 def token_of(link: str) -> str:
     return link.partition("#")[2]
 
@@ -61,15 +76,19 @@ class Browser:
     def get(self, path: str) -> HttpResponse:
         return self.client.get(f"/api/v1/{path}")
 
-    def post(self, path: str, data: dict | None = None) -> HttpResponse:
+    def send(self, method: str, path: str, data: dict | None = None) -> HttpResponse:
         if "csrftoken" not in self.client.cookies:
             self.get("auth/csrf/")
-        return self.client.post(
+        return self.client.generic(
+            method,
             f"/api/v1/{path}",
-            data or {},
+            json.dumps(data or {}, cls=DjangoJSONEncoder),
             content_type="application/json",
             headers={"X-CSRFToken": self.client.cookies["csrftoken"].value},
         )
+
+    def post(self, path: str, data: dict | None = None) -> HttpResponse:
+        return self.send("POST", path, data)
 
     def login(self, email: str, auth_key: str) -> HttpResponse:
         return self.post("auth/login/", {"email": email, "auth_key": auth_key})

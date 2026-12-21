@@ -3,12 +3,15 @@ export class ApiError extends Error {
   readonly code: string;
   /** 0 if there was no answer. */
   readonly status: number;
+  /** The whole answer, for errors that carry more than a code, such as a conflict. */
+  readonly answer: unknown;
 
-  constructor(code: string, status = 0) {
+  constructor(code: string, status = 0, answer: unknown = null) {
     super(code);
     this.name = "ApiError";
     this.code = code;
     this.status = status;
+    this.answer = answer;
   }
 }
 
@@ -26,7 +29,7 @@ export function onSessionEnd(listener: () => void): () => void {
 }
 
 export async function request(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body: object = {},
 ): Promise<unknown> {
@@ -38,8 +41,13 @@ export async function request(
       });
       await tokenRequest;
     }
-    options.headers = { "Content-Type": "application/json", "X-CSRFToken": csrfToken() };
-    options.body = JSON.stringify(body);
+    const headers: Record<string, string> = { "X-CSRFToken": csrfToken() };
+    // A proxy may drop the body of a DELETE request, so what it needs goes into the address.
+    if (method !== "DELETE") {
+      headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
+    options.headers = headers;
   }
 
   let response: Response;
@@ -55,7 +63,7 @@ export async function request(
 
   const code = errorCode(answer, response.status);
   if (code === "not_authenticated") for (const listener of sessionEndListeners) listener();
-  throw new ApiError(code, response.status);
+  throw new ApiError(code, response.status, answer);
 }
 
 /** Read again for every request, because the server changes the token at login. */

@@ -7,6 +7,10 @@ import { expect } from "@playwright/test";
 const manageCommand = JSON.parse(
   process.env.PASSBOX_MANAGE ?? '["uv", "run", "python", "manage.py"]',
 ) as [string, ...string[]];
+const dumpCommand = JSON.parse(
+  process.env.PASSBOX_PG_DUMP ??
+    '["docker", "exec", "passbox-dev-db-1", "pg_dump", "-U", "passbox", "passbox"]',
+) as [string, ...string[]];
 // Empty if the installation that is tested does not send email.
 const mailpit = process.env.PASSBOX_MAILPIT ?? "http://127.0.0.1:8025";
 
@@ -19,10 +23,16 @@ export function newEmail(name: string): string {
 }
 
 function manage(...args: string[]): string {
+  return manageWithInput("", ...args);
+}
+
+function manageWithInput(input: string, ...args: string[]): string {
   const [command, ...rest] = manageCommand;
   return execFileSync(command, [...rest, ...args], {
     cwd: fileURLToPath(new URL("../../backend", import.meta.url)),
     encoding: "utf-8",
+    input,
+    maxBuffer: 64 * 1024 ** 2,
   });
 }
 
@@ -30,6 +40,12 @@ function linkIn(output: string): string {
   const link = /^https?:\/\/\S+\/register#\w+$/m.exec(output)?.[0];
   if (!link) throw new Error(`There is no link in the output:\n${output}`);
   return link;
+}
+
+/** Everything in the database, as pg_dump writes it. */
+export function dumpDatabase(): Buffer {
+  const [command, ...rest] = dumpCommand;
+  return execFileSync(command, rest, { maxBuffer: 1024 ** 3 });
 }
 
 export function createAdminInvite(email: string): string {
@@ -40,6 +56,26 @@ export function createAdminInvite(email: string): string {
 export function forceInvite(email: string): string {
   const code = `from apps.accounts.models import Invite; print(Invite.issue("${email}")[1])`;
   return linkIn(manage("shell", "-c", code));
+}
+
+export interface EncryptedItem {
+  id: string;
+  version: number;
+  revision: number;
+  nonce: string;
+  ciphertext: string;
+}
+
+/** Writes encrypted items straight into the database: thousands of requests would take minutes. */
+export function insertItems(vaultId: string, items: EncryptedItem[]): void {
+  const code = [
+    "import json, sys",
+    "from apps.vault.models import VaultItem",
+    "data = json.load(sys.stdin)",
+    "rows = [VaultItem(vault_id=data['vault'], **item) for item in data['items']]",
+    "VaultItem.objects.bulk_create(rows, batch_size=500)",
+  ].join("\n");
+  manageWithInput(JSON.stringify({ vault: vaultId, items }), "shell", "-c", code);
 }
 
 export function expireInvite(email: string): void {
