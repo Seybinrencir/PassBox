@@ -16,6 +16,8 @@ const newPassword = "Yeşil kapı, sabah çayı, dört kedi";
 /** From the login page to the step after the Recovery Key. */
 async function startRecovery(page: Page, email: string, recoveryKey: string): Promise<void> {
   await page.getByRole("link", { name: "Forgot your Master Password?" }).click();
+  // The login page has an Email field too, and stays on the screen until the next one is drawn.
+  await expect(page.getByRole("heading", { name: "Recover your account" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   if (sendsEmail) {
