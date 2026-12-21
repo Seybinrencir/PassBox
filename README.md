@@ -84,7 +84,7 @@ The command tells you that the email was sent, or why it could not be sent.
 
 ```bash
 git pull
-scripts/setup.sh
+sh scripts/setup.sh
 docker compose up -d --build
 ```
 
