@@ -4,7 +4,7 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 5 (Account security) has not started.** It starts when the project owner approves it.
+**Phase 5 (Account security) is in progress.** The project owner approved starting it on 2026-12-21, together with four decisions: the QR code drawn in the browser, the TOTP key in its own secrets file, the Master Password asked for again before sensitive changes, and what counts as a new device. The details that were written into the plan for them wait for their approval.
 
 Phase 4 (Vault) was completed on 2026-12-21. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. On a laptop, a real installation unlocks a vault of 2,000 items and lists them in 2.1 to 3.4 seconds, depending on the browser, and a search answers in less than 0.4 seconds.
 
@@ -22,7 +22,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 2. Encryption engine | Key derivation, item encryption and recovery pass their tests | Done (2026-12-20) |
 | 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
 | 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
-| 5. Account security | 2FA, password change, recovery and session management work | Not started |
+| 5. Account security | 2FA, password change, recovery and session management work | In progress |
 | 6. Admin panel | The admin manages users, invites and the system status | Not started |
 | 7. Release | Backups, hardening, documents and security tests are complete | Not started |
 
@@ -114,6 +114,7 @@ PassBox works only over HTTPS, because browsers disable Web Crypto on insecure c
 | Interface | React 19.3, TypeScript 6.0, Vite 8.4, Tailwind CSS 4.3, React Router 8.5 | No move to TypeScript 7, because typescript-eslint does not support it yet. Node 26 is used only for the build |
 | Encryption in the browser | Web Crypto, hash-wasm 4.13 | AES-GCM and HKDF come from the browser, Argon2id from hash-wasm |
 | Validation in the browser | Zod 4.6, zxcvbn-ts 4.3 | Item schemas and password strength |
+| QR code | uqr 0.1 | Turns the 2FA setup address into a QR code, which React draws as SVG elements without `innerHTML`; it has no dependencies |
 | Proxy | Nginx 1.30 and the official ACME module | No separate certbot needed |
 | Tests | pytest, Vitest 5.1, Playwright 1.66 | Backend, encryption module, end-to-end flows |
 | Packages and build | uv, npm, Docker Compose, GitHub Actions | The lock files are in the repository |
@@ -179,24 +180,40 @@ An invite cannot be created for a registered address. A new invite replaces the 
 ### Login and unlocking
 
 1. The browser sends the email and receives the salt and the KDF settings. An unregistered email always gets the same fake salt.
-2. The browser derives the login key and sends it. If 2FA is on, the server then asks for a code.
+2. The browser derives the login key and sends it. If 2FA is on, the server then asks for a code: the six digits of the authenticator app or one of the backup codes. This step is valid for 5 minutes; after 5 wrong codes the login starts over, and the wrong codes count toward the lockout of the login.
 3. The server opens the session and gives out the encrypted VEK only after that.
 4. The browser opens the VEK with the KEK and decrypts the items in memory.
 5. The VEK is wiped when the page is reloaded or left, or after 15 minutes without activity. The Master Password is then asked for again, even if the session continues. Locking or logging out in one tab locks the other tabs too.
 
+### Two-step verification
+
+1. The server creates the TOTP secret, encrypts it with the key in `secrets/totp_key`, and the browser shows it as a QR code and as text.
+2. 2FA is on only after the first code of the authenticator app is confirmed. The server then gives 10 backup codes, which are shown once and work once each. A TOTP code that was accepted once is not accepted again.
+3. The backup codes do not depend on `secrets/totp_key`: if the key is lost, the user logs in with a backup code and sets 2FA up again.
+
+### Confirming with the Master Password
+
+Turning 2FA on or off and renewing the Recovery Key need the Master Password again, besides the open session. The browser first checks it by opening the VEK, then sends the login key derived from it; the server verifies it like a login, so wrong ones count toward the lockout. A session left open on an unlocked device is then not enough to lock the owner out with someone else's authenticator, to turn 2FA off or to get a Recovery Key of one's own.
+
 ### Changing the Master Password
 
-1. The browser opens the VEK with the old password and encrypts it again with the KEK derived from the new password.
+1. The browser opens the VEK with the old password and encrypts it again with the KEK derived from the new password. A wrong old password does not open the VEK, so nothing is sent.
 2. The server verifies the old login key and writes the new values in a single database transaction.
-3. All other sessions are closed. The items are not encrypted again, and the Recovery Key stays valid.
+3. All other sessions are closed. The items are not encrypted again, and the Recovery Key stays valid. The new password gets a new salt and the current default KDF settings.
 
 ### Recovery
 
-1. The user enters the Recovery Key. If email is set up, the code sent to their address is asked for as well, and if 2FA is on, its code too.
-2. The server confirms the verification key and gives out the recovery copy of the VEK.
-3. The user chooses a new Master Password and gets a new Recovery Key. The old ones become invalid, and all sessions are closed.
+1. The user enters their email and the Recovery Key. If email is set up, the code sent to their address is asked for as well, and if 2FA is on, its code too. The request that sends the code answers the same for every address; only the worker looks the address up, and it sends a code only to a registered one.
+2. The server confirms the verification key and gives out the recovery copy of the VEK. Wrong Recovery Keys and wrong 2FA codes count toward the lockout of the login.
+3. Within 15 minutes, the user chooses a new Master Password and gets a new Recovery Key. The old ones become invalid, 2FA stays as it was, all sessions are closed, and the browser that completed the recovery is logged in with the new password.
 
 The admin can reset the 2FA of a user who has lost both the 2FA device and the backup codes. This is written to the user's security history, and the user is also notified if email is set up. The admin cannot open the vault this way; login still needs the Master Password.
+
+### Sessions and security history
+
+Every login adds a session to the user's list, with the browser, the operating system, the IP address and the time it was last used. The user can close any of them, or all the others at once. A session that is not on the list is not accepted.
+
+The security history keeps logins and changes to the account for 180 days, without content. A login counts as a new device if no earlier event of the account came from the same browser and operating system family; the version number is ignored. If email is set up, the user also gets an email about a new device, a password change, a recovery and 2FA being turned off.
 
 ### Limits of the model
 
@@ -210,6 +227,8 @@ The admin can reset the 2FA of a user who has lost both the 2FA device and the b
 - JavaScript memory cannot be wiped with certainty. Key bytes are zeroed, but copies of the password text can stay in memory for a while.
 - If email is not set up and 2FA is off, anyone who gets hold of the Recovery Key can take over the account with that alone, and the user is not notified.
 - If the Master Password and the Recovery Key are both lost, the vault can never be opened again.
+- If `secrets/totp_key` is lost, the codes of the authenticator apps stop working; users need a backup code, or the admin resets their 2FA.
+- The browser and the operating system come from the User-Agent header, which anyone can change. The new device alert does not catch someone who imitates the owner's browser.
 - PassBox clears a copied secret from the clipboard only while its page is open. Firefox and Safari let a page write to the clipboard only right after a click or a key press, so there the secret is cleared at the first one after the 30 seconds. The clipboard history of the system, such as Windows' Win+V or a phone keyboard, can keep a copy.
 
 ## Item types
@@ -235,15 +254,15 @@ Fourteen tables are spread over five Django apps. The name, type and folder of a
 | accounts | `User` | id (UUID), email, password, kdf_salt, kdf_params, email_verified_at, is_staff, is_active | `password` is the Argon2id hash of the login key; `is_staff` marks the admin |
 | accounts | `Invite` | email, token_hash, is_admin, created_by, expires_at, used_at | Single use, valid for 72 hours |
 | accounts | `PendingRegistration` | id (UUID), invite, data, attempts, expires_at | Waits for the code sent to the address, at most one hour; only if email is set up. The two authentication keys are in it only as hashes |
-| accounts | `EmailCode` | user, code_hash, attempts, expires_at | Recovery; only if email is set up |
-| security | `UserSession` | user, session_key, user_agent, ip, last_seen_at | List of sessions and devices |
-| security | `TotpDevice` | user, secret_encrypted, last_used_step, confirmed_at | The secret is encrypted with the server's own key |
-| security | `BackupCode` | user, code_hash, used_at | 10 backup codes for 2FA |
+| accounts | `EmailCode` | id (UUID), email, attempts, expires_at | Recovery; only if email is set up. It holds the address and not the user, so the request that creates it does not look the address up. The code is derived from the ID with `SECRET_KEY`, so it is neither stored nor given to a task |
+| security | `UserSession` | id (UUID), user, session, user_agent, ip, created_at, last_seen_at | List of sessions and devices; deleted together with the Django session that it belongs to |
+| security | `TotpDevice` | user, secret_encrypted, last_used_step, confirmed_at | The secret is encrypted with AES-GCM and the key in `secrets/totp_key`, which only `web` sees |
+| security | `BackupCode` | user, code_hash, used_at | 10 backup codes for 2FA, 80 bits each; only their SHA-256 hash is kept |
 | security | `RecoveryKit` | user, auth_key_hash, created_at | Verification of the Recovery Key |
 | vault | `Vault` | id (UUID), owner, created_at | One vault per user in the first release; the browser creates its ID |
 | vault | `VaultKey` | vault, kind, wrapped_key, nonce, version | Two rows per vault: `master` and `recovery` |
 | vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Folders are encrypted items here too. The browser creates the ID, which is unique only within its vault: the primary key is the vault and the ID |
-| audit | `AuditLog` | user, event, target_id, ip, user_agent, created_at | No content is written; deleted after 180 days |
+| audit | `AuditLog` | id (UUID), user, event, target_id, ip, user_agent, created_at | No content is written; deleted after 180 days |
 | instance | `InstanceSettings` | registration_mode, require_2fa | A single row |
 | instance | `BackupRun` | started_at, finished_at, status, size_bytes | Status of the last backup in the panel |
 
@@ -262,20 +281,21 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | Login | `auth/invite/` | POST | Gives the address that a valid invite belongs to |
 | Login | `auth/register/` | POST | Creates an account by invite or public registration |
 | Login | `auth/verify-email/` | POST | Verifies the address with a code and creates the account, if email is set up |
-| Login | `auth/login/` | POST | Verifies the login key |
+| Login | `auth/login/` | POST | Verifies the login key; says if a 2FA code is needed |
 | Login | `auth/2fa/` | POST | Verifies the TOTP code or a backup code |
 | Login | `auth/logout/` | POST | Closes the session |
 | Login | `auth/recovery/start/` | POST | Sends the recovery code, if email is set up |
 | Login | `auth/recovery/verify/` | POST | Verifies the Recovery Key, and the code if email is set up; gives the recovery copy of the VEK |
-| Login | `auth/recovery/complete/` | POST | Writes the new password values and the new Recovery Key |
-| Account | `account/` | GET | Profile and KDF settings |
-| Account | `account/password/` | POST | Changes the Master Password |
-| Account | `account/recovery-key/` | POST | Renews the Recovery Key |
-| Account | `account/2fa/` | POST, DELETE | Starts the 2FA setup or turns 2FA off |
+| Login | `auth/recovery/complete/` | POST | Writes the new password values and the new Recovery Key, and logs the browser in |
+| Account | `account/` | GET | Profile, KDF settings and the state of 2FA |
+| Account | `account/password/` | POST | Changes the Master Password; needs the old login key |
+| Account | `account/recovery-key/` | POST | Renews the Recovery Key; needs the login key |
+| Account | `account/2fa/` | POST | Starts the 2FA setup; needs the login key |
 | Account | `account/2fa/confirm/` | POST | Verifies the first code, gives the backup codes |
+| Account | `account/2fa/disable/` | POST | Turns 2FA off; needs the login key |
 | Account | `account/sessions/` | GET, DELETE | Lists the sessions or closes the others |
 | Account | `account/sessions/{id}/` | DELETE | Closes a single session |
-| Account | `account/audit/` | GET | The user's security history |
+| Account | `account/audit/` | GET | The user's security history, 50 events at a time |
 | Vault | `vaults/` | GET | Gives the vault and the `master` copy of the encrypted VEK |
 | Vault | `vaults/{id}/items/` | GET, POST | Lists the encrypted items, 200 at a time, or adds one |
 | Vault | `vaults/{id}/items/{item_id}/` | PUT, DELETE | Changes or deletes the item; 409 and the current item if the `revision` does not match |
@@ -290,6 +310,8 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | System | `health/` | GET | Docker health check and external monitoring |
 
 Every request that changes data carries the CSRF token. Admin responses contain no encrypted data, wrapped key or KDF field. A request body can be at most 128 KB.
+
+A request that needs the login key sends it in its body, never in the address, because an outer proxy can log addresses. That is why turning 2FA off is a POST and not a DELETE.
 
 ## Phases
 
@@ -394,16 +416,16 @@ Exit tests:
 
 Result: the user turns on 2FA, changes their password, recovers their account and manages their sessions.
 
-- [ ] TOTP 2FA: QR code, confirmation of the first code, 10 backup codes
-- [ ] The TOTP secret is encrypted with the server's key; a used code is not accepted a second time
+- [ ] TOTP 2FA: QR code, confirmation of the first code, 10 backup codes. Turning it on and off needs the Master Password
+- [ ] The TOTP secret is encrypted with the key in `secrets/totp_key`, which `setup.sh` creates and only `web` sees; a used code is not accepted a second time
 - [ ] After 5 failures in the TOTP step, login starts over; these failures count toward the login lockout too
 - [ ] The Master Password changes in a single transaction; other sessions are closed
-- [ ] Recovery with the Recovery Key, then a new Recovery Key; with an additional code if email is set up
+- [ ] Recovery with the Recovery Key, then a new Recovery Key; with an additional code if email is set up. The Recovery Key can also be renewed from the account, with the Master Password
 - [ ] Session list, closing sessions one by one and all at once
-- [ ] Security history: new device, password change, recovery, 2FA turned off. If email is set up, the user is also notified of the same events
+- [ ] Security history: logins, new devices, password change, Recovery Key renewal, recovery, 2FA turned on and off, closed sessions. If email is set up, the user is also notified of a new device, a password change, a recovery and 2FA being turned off
 - [ ] The report on weak and reused passwords is computed only in the browser
 
-Files: `backend/apps/security/`, `backend/apps/audit/`, `frontend/src/features/security/`, `frontend/e2e/recovery.spec.ts`
+Files: `backend/apps/security/`, `backend/apps/audit/`, `backend/tests/test_isolation.py`, `frontend/src/api/`, `frontend/src/features/security/`, `frontend/e2e/security.spec.ts`, `frontend/e2e/recovery.spec.ts`, `scripts/setup.sh`, `docker-compose.yml`
 
 Exit tests:
 
@@ -517,3 +539,4 @@ The following were not in the first text of the plan; they were worked into the 
 - English as the language of the repository
 - With email, the account being created only after the code: an unverified account would have shown through `prelogin` and login whether an address is registered
 - Item IDs that are unique only within their vault, so an ID that another vault uses is neither refused nor revealed; the current item in the 409 answer; a search that ignores accents
+- The QR code drawn in the browser with uqr; the TOTP key in its own `secrets/totp_key` file; the Master Password asked for again to turn 2FA on or off and to renew the Recovery Key; a new device being a browser and operating system family that the account has not used before
