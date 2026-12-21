@@ -10,6 +10,8 @@ PASSBOX_URL = "http://localhost:5173"
 CSRF_TRUSTED_ORIGINS = [PASSBOX_URL]
 
 DATABASES["default"]["PASSWORD"] = "passbox"  # noqa: S105
+# The 2FA secrets of development accounts are not secret either.
+TOTP_KEY = "0" * 64
 
 EMAIL_HOST = "127.0.0.1"
 EMAIL_PORT = 1025

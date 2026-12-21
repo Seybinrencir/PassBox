@@ -1,6 +1,7 @@
 /** The steps of an account that several tests take. */
 import { expect, type Page } from "@playwright/test";
 import { readCode, sendsEmail } from "./installation";
+import { totpCode, wrongCode } from "./totp";
 
 export const password = "Çilek reçeli, yedi kavanoz";
 export const wrongPassword = "Yanlış parola, beş harf";
@@ -46,4 +47,37 @@ export async function expectOpenVault(page: Page): Promise<void> {
 
 export async function expectLockedVault(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Your vault is locked" })).toBeVisible();
+}
+
+export async function openSecurity(page: Page, link: string): Promise<void> {
+  await page.getByRole("link", { name: "Security", exact: true }).click();
+  await page.getByRole("link", { name: link }).click();
+}
+
+/** On the page that turns 2FA on: what the user and their authenticator app do. */
+export async function turnOnTwoFactor(
+  page: Page,
+): Promise<{ secret: string; backupCodes: string[] }> {
+  await page.getByLabel("Master Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
+  const grouped = await page.getByText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/).innerText();
+  const secret = grouped.replaceAll(" ", "");
+  const typeCode = async (code: string) => {
+    await page.getByLabel("Six-digit code from the app").fill(code);
+    await page.getByRole("button", { name: "Turn on" }).click();
+  };
+  await typeCode(wrongCode(secret));
+  await expect(page.getByRole("alert")).toHaveText("The code is wrong.");
+  await typeCode(totpCode(secret));
+  const codes = page.getByRole("listitem");
+  await expect(codes).toHaveCount(10);
+  const backupCodes = await codes.allInnerTexts();
+  for (const code of backupCodes) {
+    expect(code).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
+  }
+  await page.getByLabel("I have saved my backup codes").check();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("status")).toHaveText(/^Two-step verification is on\./);
+  return { secret, backupCodes };
 }

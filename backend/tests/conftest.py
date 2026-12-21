@@ -2,15 +2,20 @@ import base64
 import json
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 
+import pyotp
 import pytest
 from django.core.cache import cache
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpResponse
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import Invite, User
 from apps.accounts.registration import create_account, hash_keys
+from apps.security.models import TotpDevice
+from apps.security.totp import encrypt_secret
 
 
 def random_base64(length: int) -> str:
@@ -67,11 +72,36 @@ def create_user(email: str, *, is_admin: bool = False, **changes) -> User:
     return User.objects.get(email=email)
 
 
+def turn_on_two_factor(user: User) -> str:
+    """As if the user had confirmed the first code. Returns the secret of the app."""
+    secret = pyotp.random_base32(32)
+    TotpDevice.objects.create(
+        user=user, secret_encrypted=encrypt_secret(user.pk, secret), confirmed_at=timezone.now()
+    )
+    return secret
+
+
+def totp_code(secret: str, steps: int = 0) -> str:
+    """The code that the app shows now, or that many time steps later."""
+    return pyotp.TOTP(secret).at(datetime.now(UTC) + timedelta(seconds=30 * steps))
+
+
+def wrong_totp_code(secret: str) -> str:
+    """A code that the server does not accept now, even with the steps next to the current one."""
+    accepted = {totp_code(secret, steps) for steps in (-1, 0, 1)}
+    return next(f"{number:06}" for number in range(1_000_000) if f"{number:06}" not in accepted)
+
+
+FIREFOX = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0"
+
+
 class Browser:
     """Keeps cookies and sends the CSRF token, like frontend/src/api/client.ts."""
 
-    def __init__(self, address: str = "203.0.113.7") -> None:
-        self.client = Client(enforce_csrf_checks=True, REMOTE_ADDR=address)
+    def __init__(self, address: str = "203.0.113.7", user_agent: str = FIREFOX) -> None:
+        self.client = Client(
+            enforce_csrf_checks=True, REMOTE_ADDR=address, HTTP_USER_AGENT=user_agent
+        )
 
     def get(self, path: str) -> HttpResponse:
         return self.client.get(f"/api/v1/{path}")

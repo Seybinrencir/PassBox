@@ -86,6 +86,7 @@ test("registers, unlocks and logs in, and no request contains a secret", async (
     const keys = deriveKeys(registration?.body ?? "", password, recoveryKey);
     // The keys are the right ones, and the search finds what does go to the server.
     expect(keys.derived).toEqual(keys.sentToServer);
+    expect(keys.vaultKeys.recovery).toEqual(keys.vaultKeys.master);
     for (const [name, key] of Object.entries(keys.sentToServer)) {
       expect(requests.some(({ bytes }) => contains(bytes, key)), name).toBe(true);
     }
@@ -195,8 +196,8 @@ test("a registered address cannot be told apart from a new one", async ({ browse
   expect(seen[0]?.answers).toHaveLength(2);
   expect(seen[0]).toEqual(seen[1]);
   expect(await readCode(unknown)).toMatch(/\d/);
-  // The newest email to the registered address. Only its owner can read it.
-  expect(await readEmail(registered)).toContain("already has an account");
+  // Only the owner of the registered address learns it, and the email carries no code.
+  expect(await readEmail(registered, "already has an account")).not.toMatch(/^\d{4} \d{4}$/m);
 });
 
 test("the vault locks after 15 minutes without activity", async ({ page }) => {

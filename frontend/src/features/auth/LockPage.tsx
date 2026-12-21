@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { Button } from "../../components/Button";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
@@ -32,6 +33,11 @@ export function LockPage({ email }: { email: string }) {
           autoFocus
         />
       </Form>
+      <p className="mt-4 text-sm">
+        <Link to="/recover" className="text-muted hover:text-ink">
+          {t("login.forgot")}
+        </Link>
+      </p>
       <div className="mt-6">
         <Button look="secondary" onClick={() => void store.logOut()}>
           {t("session.logOut")}

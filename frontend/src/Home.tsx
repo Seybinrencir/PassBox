@@ -1,6 +1,7 @@
 import { Button } from "./components/Button";
 import { LockPage } from "./features/auth/LockPage";
 import { LoginPage } from "./features/auth/LoginPage";
+import { TwoFactorLoginPage } from "./features/auth/TwoFactorLoginPage";
 import { useSession, useSessionStore } from "./features/auth/sessionContext";
 import { VaultPage } from "./features/vault/VaultPage";
 import { useI18n } from "./i18n/context";
@@ -15,6 +16,8 @@ export function Home() {
       return <Unreachable />;
     case "loggedOut":
       return <LoginPage />;
+    case "twoFactor":
+      return <TwoFactorLoginPage email={session.email} />;
     case "locked":
       return <LockPage email={session.account.email} />;
     case "unlocked":

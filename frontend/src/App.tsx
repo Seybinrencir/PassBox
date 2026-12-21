@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from "react-router";
+import { RecoveryPage } from "./features/auth/RecoveryPage";
 import { RegisterPage } from "./features/auth/RegisterPage";
 import { StatusPage } from "./features/status/StatusPage";
 import { Home } from "./Home";
@@ -33,6 +34,7 @@ export function App() {
       <main className="flex-1 pt-12 pb-16">
         <Routes>
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/recover" element={<RecoveryPage />} />
           <Route path="/status" element={<StatusPage />} />
           {/* The vault has its own screens. Before it is unlocked, every one of them asks for it. */}
           <Route path="/*" element={<Home />} />

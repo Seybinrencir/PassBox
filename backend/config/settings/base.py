@@ -9,6 +9,7 @@ from config.env import choice, env
 INSTALLED_APPS = [
     # Before django.contrib.auth, so that its createsuperuser and changepassword are replaced.
     "apps.accounts",
+    "apps.audit",
     "apps.instance",
     "apps.security",
     "apps.vault",
@@ -25,6 +26,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.security.middleware.SessionListMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "axes.middleware.AxesMiddleware",
 ]

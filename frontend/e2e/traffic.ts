@@ -26,12 +26,15 @@ async function record(request: Request): Promise<SentRequest> {
   return { url: request.url(), bytes: Buffer.concat([Buffer.from(head), body]), body: body.toString() };
 }
 
-/** All headers, the cookies included. Only the basic ones if the page was closed too early. */
+/**
+ * All headers, the cookies included. Only the basic ones, which the page set itself, if the page
+ * was closed too early or the browser never reports the rest. Chromium does not for the script of
+ * the password strength worker, whose answer goes to the worker. WebKit reports a page twice if its
+ * address has a # part and the server sends a Cross-Origin-Opener-Policy; the first report never
+ * gets all headers, the second one does.
+ */
 async function headersOf(request: Request): Promise<Record<string, string>> {
   const complete = request.allHeaders().catch(() => request.headers());
-  if (request.resourceType() !== "document") return complete;
-  // WebKit reports a page twice if its address has a # part and the server sends a
-  // Cross-Origin-Opener-Policy. The first report never gets all headers, the second one does.
   return Promise.race([complete, after(5000, request.headers(), { ref: false })]);
 }
 
@@ -98,9 +101,18 @@ export function deriveKeys(request: string, password: string, recoveryKey: strin
   });
   const recoverySecret = readBase32(recoveryKey).subarray(0, 32);
   const kek = hkdf(masterKey, "passbox/master/kek/v1");
-  const wrapped = registration.vault_keys.find(({ kind }) => kind === "master");
-  if (!wrapped) throw new Error("The registration has no master copy of the vault key.");
+  const recoveryKek = hkdf(recoverySecret, "passbox/recovery/kek/v1");
+  const open = (kind: string, key: Buffer) => {
+    const copy = registration.vault_keys.find((candidate) => candidate.kind === kind);
+    const aad = `passbox/vault-key/v1/${registration.vault_id}/${kind}`;
+    return copy ? decrypt(copy, key, aad) : null;
+  };
+  /** What each copy of the VEK in the request holds, null for a copy that is not there. */
+  const vaultKeys = { master: open("master", kek), recovery: open("recovery", recoveryKek) };
+  const vek = vaultKeys.master ?? vaultKeys.recovery;
+  if (!vek) throw new Error("The request has no copy of the vault key.");
   return {
+    vaultKeys,
     sentToServer: {
       "login key": Buffer.from(registration.auth_key, "base64"),
       "recovery verification key": Buffer.from(registration.recovery_auth_key, "base64"),
@@ -115,11 +127,11 @@ export function deriveKeys(request: string, password: string, recoveryKey: strin
       "Master Password, UTF-16": Buffer.from(password, "utf16le"),
       "master key": masterKey,
       KEK: kek,
-      VEK: decrypt(wrapped, kek, `passbox/vault-key/v1/${registration.vault_id}/master`),
+      VEK: vek,
       "Recovery Key": Buffer.from(recoveryKey),
       "Recovery Key, without dashes": Buffer.from(recoveryKey.replaceAll("-", "")),
       "Recovery Key, bytes": recoverySecret,
-      "recovery KEK": hkdf(recoverySecret, "passbox/recovery/kek/v1"),
+      "recovery KEK": recoveryKek,
     },
   };
 }

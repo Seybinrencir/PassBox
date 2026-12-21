@@ -1,6 +1,6 @@
 import { ApiError } from "../api/client";
 import { CryptoError } from "../crypto/error";
-import { messages, type MessageKey } from "./messages";
+import { isMessageKey, type MessageKey } from "./messages";
 
 /** A mistake in a form that the interface notices itself. */
 export class FormError extends Error {
@@ -11,10 +11,6 @@ export class FormError extends Error {
     this.name = "FormError";
     this.text = text;
   }
-}
-
-function isMessageKey(key: string): key is MessageKey {
-  return Object.hasOwn(messages.en, key);
 }
 
 /** The text that explains a failure to the user. */

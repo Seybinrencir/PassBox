@@ -107,7 +107,8 @@ it("keeps what was typed when the item changed elsewhere, and names what changed
   });
 });
 
-it("draws the list 100 rows at a time", () => {
+// Role queries over hundreds of rows are slow in jsdom, more so while the other files run.
+it("draws the list 100 rows at a time", { timeout: 20_000 }, () => {
   const entries = Array.from({ length: 250 }, (_, index) => entry(String(index).padStart(3, "0")));
   show("/", entries);
   expect(screen.getByRole("status").textContent).toBe("250 items");

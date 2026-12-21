@@ -366,6 +366,14 @@ def only_worker_sees_the_smtp_password(stack: Stack) -> None:
         assert stack.execute(service, "test", "-e", path).returncode == 1, service
 
 
+def only_web_sees_the_totp_key(stack: Stack) -> None:
+    """only web sees the key of the 2FA secrets"""
+    path = "/run/secrets/totp_key"
+    assert stack.execute("web", "test", "-s", path).returncode == 0
+    for service in ("worker", "beat", "nginx"):
+        assert stack.execute(service, "test", "-e", path).returncode == 1, service
+
+
 def backend_does_not_run_as_root(stack: Stack) -> None:
     """the backend does not run as root"""
     for service in ("web", "worker", "beat"):
@@ -480,7 +488,7 @@ def forged_addresses_do_not_escape_the_lockout(stack: Stack) -> None:
 def login_requests_are_limited(stack: Stack) -> None:
     """too many login requests from one address are refused"""
     answers = [stack.request(f"{AUTH}csrf/").status for _ in range(60)]
-    assert answers[:30] == [204] * 30, answers
+    assert answers[:30] == [200] * 30, answers
     assert 429 in answers, answers
     # Another spelling of the address does not help, and the rest of PassBox keeps working.
     assert stack.request("/api/v1/%61uth/csrf/").status == 429
@@ -602,8 +610,18 @@ def interface_works_in_a_browser(stack: Stack) -> str:
         "PASSBOX_MAILPIT": mailpit,
     }
     projects = [f"--project={browser}" for browser in stack.browsers]
-    command = ("node", str(playwright), "test", "-c", "e2e", *projects)
-    return run(*command, env=env, cwd=frontend).stdout
+    # A folder for each installation, or the second run would delete the traces of the first.
+    output = frontend / "test-results" / ("with-email" if mailpit else "without-email")
+    command = ("node", str(playwright), "test", "-c", "e2e", f"--output={output}", *projects)
+    try:
+        return run(*command, env=env, cwd=frontend).stdout
+    except RuntimeError:
+        # Next to the traces, so that a test that fails only in GitHub Actions can be looked into.
+        # The next stage recreates the containers, and their logs with them.
+        output.mkdir(parents=True, exist_ok=True)
+        logs = stack.compose("logs", "--timestamps", check=False).stdout
+        (output / "containers.log").write_text(logs, encoding="utf-8")
+        raise
 
 
 def lifetime(certificate: dict) -> float:
@@ -623,6 +641,7 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             only_worker_and_nginx_reach_the_internet,
             worker_sends_the_test_email,
             only_worker_sees_the_smtp_password,
+            only_web_sees_the_totp_key,
             backend_does_not_run_as_root,
             health_answers_over_https,
             http_leads_to_https,

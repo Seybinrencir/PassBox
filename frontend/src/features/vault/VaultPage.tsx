@@ -7,6 +7,13 @@ import { useI18n } from "../../i18n/context";
 import { errorText } from "../../i18n/errors";
 import { InvitePage } from "../admin/InvitePage";
 import { useSessionStore } from "../auth/sessionContext";
+import { HistoryPage } from "../security/HistoryPage";
+import { PasswordPage } from "../security/PasswordPage";
+import { PasswordReportPage } from "../security/PasswordReportPage";
+import { RecoveryKeyPage } from "../security/RecoveryKeyPage";
+import { SecurityPage } from "../security/SecurityPage";
+import { SessionsPage } from "../security/SessionsPage";
+import { TwoFactorPage } from "../security/TwoFactorPage";
 import { EditItem, NewItem, NewItemMenu } from "./ItemForm";
 import { ItemList } from "./ItemList";
 import { ItemView } from "./ItemView";
@@ -56,6 +63,13 @@ export function VaultPage({ account, vault }: { account: Account; vault: Unlocke
             }
           />
           <Route path="items/:id/edit" element={<EditItem />} />
+          <Route path="security" element={<SecurityPage account={account} />} />
+          <Route path="security/password" element={<PasswordPage account={account} />} />
+          <Route path="security/recovery-key" element={<RecoveryKeyPage account={account} />} />
+          <Route path="security/passwords" element={<PasswordReportPage account={account} />} />
+          <Route path="security/sessions" element={<SessionsPage />} />
+          <Route path="security/two-factor" element={<TwoFactorPage account={account} />} />
+          <Route path="security/history" element={<HistoryPage />} />
           {account.is_admin && <Route path="invite" element={<InvitePage />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -77,6 +91,9 @@ function SessionBar({ account }: { account: Account }) {
     <div className="mb-10 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
       <p className="min-w-0 truncate text-sm text-muted">{account.email}</p>
       <div className="flex flex-wrap gap-2">
+        <ButtonLink to="/security" look="secondary" size="small">
+          {t("security.title")}
+        </ButtonLink>
         {account.is_admin && (
           <ButtonLink to="/invite" look="secondary" size="small">
             {t("invite.title")}

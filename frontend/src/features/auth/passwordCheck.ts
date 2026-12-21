@@ -25,9 +25,7 @@ export class PasswordChecker {
   #waiting: { resolve: (score: number) => void; reject: (error: Error) => void }[] = [];
 
   constructor(email: string) {
-    this.#knownWords = ["passbox", email, ...email.split(/[^\p{L}\p{N}]+/u)].filter(
-      (word) => word.length > 2,
-    );
+    this.#knownWords = ["passbox", ...wordsIn(email)];
     this.#worker = this.#start();
   }
 
@@ -48,22 +46,32 @@ export class PasswordChecker {
     return worker;
   }
 
-  /** null if the password is good enough. */
+  /** null if the password is good enough for a Master Password. */
   async check(password: string): Promise<PasswordProblem | null> {
     // The same form that the keys are derived from.
     const normalized = password.normalize("NFKC");
-    const request: StrengthRequest = { password: normalized, knownWords: this.#knownWords };
-    const worker = (this.#worker ??= this.#start());
-    const score = await new Promise<StrengthResponse>((resolve, reject) => {
-      this.#waiting.push({ resolve, reject });
-      worker.postMessage(request);
-    });
+    const score = await this.score(normalized);
     // Not checked before the Worker is asked, so that the answers stay in order.
     if (Array.from(normalized).length < minimumLength) return "too_short";
     return score < minimumScore ? "too_weak" : null;
   }
 
+  /** The zxcvbn score from 0 to 4. `knownWords` are more words that an attacker would try first. */
+  score(password: string, knownWords: string[] = []): Promise<StrengthResponse> {
+    const request: StrengthRequest = { password, knownWords: [...this.#knownWords, ...knownWords] };
+    const worker = (this.#worker ??= this.#start());
+    return new Promise((resolve, reject) => {
+      this.#waiting.push({ resolve, reject });
+      worker.postMessage(request);
+    });
+  }
+
   close(): void {
     this.#worker?.terminate();
   }
+}
+
+/** The text and its words, without the short ones, which zxcvbn finds anyway. */
+export function wordsIn(text: string): string[] {
+  return [text, ...text.split(/[^\p{L}\p{N}]+/u)].filter((word) => word.length > 2);
 }

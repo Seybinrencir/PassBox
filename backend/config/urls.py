@@ -1,7 +1,9 @@
 from django.urls import include, path
 
 from apps.accounts import views as accounts
+from apps.audit.views import history
 from apps.instance.views import health
+from apps.security import views as security
 from apps.vault import views as vault
 
 # A new endpoint also goes into tests/test_isolation.py, which fails without it.
@@ -13,8 +15,20 @@ api = [
     path("auth/register/", accounts.register),
     path("auth/verify-email/", accounts.verify_email),
     path("auth/login/", accounts.login),
+    path("auth/2fa/", security.two_factor_login),
+    path("auth/recovery/start/", security.recovery_start),
+    path("auth/recovery/verify/", security.recovery_verify),
+    path("auth/recovery/complete/", security.recovery_complete),
     path("auth/logout/", accounts.logout),
     path("account/", accounts.account),
+    path("account/password/", security.change_password),
+    path("account/recovery-key/", security.renew_recovery_key),
+    path("account/2fa/", security.start_two_factor),
+    path("account/2fa/confirm/", security.confirm_two_factor),
+    path("account/2fa/disable/", security.disable_two_factor),
+    path("account/sessions/", security.sessions),
+    path("account/sessions/<uuid:session_id>/", security.SessionView.as_view()),
+    path("account/audit/", history),
     path("vaults/", vault.vaults),
     path("vaults/<uuid:vault_id>/items/", vault.ItemsView.as_view()),
     path("vaults/<uuid:vault_id>/items/<uuid:item_id>/", vault.ItemView.as_view()),

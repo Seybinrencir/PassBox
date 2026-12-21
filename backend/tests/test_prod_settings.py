@@ -21,6 +21,7 @@ print(json.dumps({name: getattr(s, name) for name in names}))
 def run(tmp_path):
     (tmp_path / "django_secret_key").write_text("k" * 64 + "0123456789abcdef\n")
     (tmp_path / "postgres_password").write_text("password\n")
+    (tmp_path / "totp_key").write_text("ab" * 32 + "\n")
 
     def run(*command, **variables):
         # Settings from the developer's own environment must not change the result.
@@ -43,6 +44,15 @@ def run(tmp_path):
 def test_passes_djangos_deployment_checks(run):
     result = run("manage.py", "check", "--deploy", "--fail-level", "WARNING")
     assert result.returncode == 0, result.stderr
+
+
+def test_web_does_not_start_without_the_totp_key(run, tmp_path):
+    (tmp_path / "totp_key").unlink()
+    # Its start command runs migrate, which runs the checks first; worker and beat run neither.
+    result = run("manage.py", "check")
+    assert result.returncode == 1
+    assert "passbox.E001" in result.stderr
+    assert run("-c", "import django; django.setup()").returncode == 0
 
 
 @pytest.mark.parametrize(
