@@ -72,11 +72,7 @@ export function NewPasswordFields({
           </span>
         }
       />
-      <PasswordField
-        name="repeated"
-        label={t(repeatLabel)}
-        autoComplete="new-password"
-      />
+      <PasswordField name="repeated" label={t(repeatLabel)} autoComplete="new-password" />
     </>
   );
 }

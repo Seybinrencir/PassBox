@@ -11,23 +11,20 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.audit.history import Event, record
-from apps.vault.models import VaultKey
 from config.api import validated
 
 from .confirm import confirm_password
 from .devices import describe
+from .keys import replace_recovery_key, replace_vault_key
 from .models import UserSession
-from .serializers import PasswordChangeSerializer
+from .serializers import PasswordChangeSerializer, RecoveryKeySerializer
 from .sessions import close_sessions, keep_session
 
 
-def replace_vault_key(user: User, copy: dict) -> None:
-    """Writes the new copy of the VEK in place of the one of the same kind."""
-    changed = VaultKey.objects.filter(vault__owner=user, kind=copy["kind"]).update(
-        version=copy["version"], nonce=copy["nonce"], wrapped_key=copy["wrapped_key"]
-    )
-    if changed != 1:
-        raise RuntimeError(f"The {copy['kind']} copy of the vault key is missing.")
+def lock_and_confirm(request: Request, auth_key: str) -> None:
+    """Inside a transaction: two changes at the same time cannot both use the old password."""
+    User.objects.select_for_update().filter(pk=request.user.pk).first()
+    confirm_password(request, auth_key)
 
 
 @api_view(["POST"])
@@ -36,9 +33,7 @@ def change_password(request: Request) -> Response:
     data = validated(PasswordChangeSerializer, request)
     user = request.user
     with transaction.atomic():
-        # Locked, so that two changes at the same time cannot both start from the old password.
-        User.objects.select_for_update().filter(pk=user.pk).first()
-        confirm_password(request, data["auth_key"])
+        lock_and_confirm(request, data["auth_key"])
         user.password = make_password(data["new_auth_key"])
         user.kdf_salt = data["kdf_salt"]
         user.kdf_params = data["kdf_params"]
@@ -47,6 +42,19 @@ def change_password(request: Request) -> Response:
         close_sessions(user, keep=request.session.session_key)
         record(request, user, Event.PASSWORD_CHANGED)
     keep_session(request._request, user)
+    return Response(status=204)
+
+
+@api_view(["POST"])
+def renew_recovery_key(request: Request) -> Response:
+    """The old Recovery Key stops working in the same transaction that stores the new one."""
+    data = validated(RecoveryKeySerializer, request)
+    user = request.user
+    with transaction.atomic():
+        lock_and_confirm(request, data["auth_key"])
+        replace_recovery_key(user, data["recovery_auth_key"])
+        replace_vault_key(user, data["vault_key"])
+        record(request, user, Event.RECOVERY_KEY_RENEWED)
     return Response(status=204)
 
 

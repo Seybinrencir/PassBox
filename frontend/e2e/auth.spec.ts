@@ -86,6 +86,7 @@ test("registers, unlocks and logs in, and no request contains a secret", async (
     const keys = deriveKeys(registration?.body ?? "", password, recoveryKey);
     // The keys are the right ones, and the search finds what does go to the server.
     expect(keys.derived).toEqual(keys.sentToServer);
+    expect(keys.vaultKeys.recovery).toEqual(keys.vaultKeys.master);
     for (const [name, key] of Object.entries(keys.sentToServer)) {
       expect(requests.some(({ bytes }) => contains(bytes, key)), name).toBe(true);
     }

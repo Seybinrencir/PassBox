@@ -154,7 +154,9 @@ test("a new Master Password opens the same vault and logs the other devices out"
     expect(fresh.secrets.VEK).toEqual(old.secrets.VEK);
     const secrets = {
       ...old.secrets,
-      ...Object.fromEntries(Object.entries(fresh.secrets).map(([name, key]) => [`new ${name}`, key])),
+      ...Object.fromEntries(
+        Object.entries(fresh.secrets).map(([name, key]) => [`new ${name}`, key]),
+      ),
       "wrong password": Buffer.from(wrongPassword),
     };
     for (const [name, secret] of Object.entries(secrets)) {
@@ -165,7 +167,69 @@ test("a new Master Password opens the same vault and logs the other devices out"
 
   if (sendsEmail) {
     await expect(async () => {
-      expect(await readEmail(email)).toContain("Master Password of your PassBox account was changed");
+      expect(await readEmail(email)).toContain(
+        "Master Password of your PassBox account was changed",
+      );
     }).toPass({ timeout: 20_000 });
+  }
+});
+
+test("a new Recovery Key opens the same vault, and only after the user saved it", async ({
+  context,
+  page,
+}) => {
+  const sentRequests = recordRequests(context);
+  const email = newEmail("renewal");
+  const oldKey = await register(page, createAdminInvite(email), email);
+  await openSecurity(page, "Renew the Recovery Key");
+  const typePassword = async (typed: string) => {
+    await page.getByLabel("Master Password", { exact: true }).fill(typed);
+    await page.getByRole("button", { name: "Continue" }).click();
+  };
+  await typePassword(wrongPassword);
+  await expect(page.getByRole("alert")).toHaveText("The Master Password is wrong.");
+  await typePassword(password);
+  const shown = page.getByText(/^(\w{4}-){13}\w{4}$/);
+  const firstKey = await shown.innerText();
+  expect(firstKey).not.toBe(oldKey);
+
+  // Leaving now keeps the old key, and the next attempt shows another new one.
+  await page.getByRole("link", { name: "Keep the old key" }).click();
+  await page.getByRole("link", { name: "Renew the Recovery Key" }).click();
+  await typePassword(password);
+  const newKey = await shown.innerText();
+  expect(newKey).not.toBe(firstKey);
+  await page.getByLabel("I have saved my new Recovery Key").check();
+  await page.getByRole("button", { name: "Switch to the new key" }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Your new Recovery Key is ready. The old one no longer works.",
+  );
+
+  const requests = await sentRequests();
+  const renewals = requests.filter(({ url }) => url.endsWith("/account/recovery-key/"));
+  expect(renewals).toHaveLength(1);
+  const registration = requests.find(({ url }) => url.endsWith("/auth/register/"));
+  const before = JSON.parse(registration?.body ?? "") as Record<string, unknown>;
+  const sent = JSON.parse(renewals[0]?.body ?? "") as Record<string, unknown>;
+  expect(sent.auth_key).toBe(before.auth_key);
+  const old = deriveKeys(JSON.stringify(before), password, oldKey);
+  const renewed = { ...before, recovery_auth_key: sent.recovery_auth_key };
+  const fresh = deriveKeys(
+    JSON.stringify({ ...renewed, vault_keys: [sent.vault_key] }),
+    password,
+    newKey,
+  );
+  expect(fresh.derived).toEqual(fresh.sentToServer);
+  // The same vault key, wrapped for the new Recovery Key.
+  expect(fresh.vaultKeys.recovery).toEqual(old.secrets.VEK);
+  const secrets = {
+    ...old.secrets,
+    ...Object.fromEntries(Object.entries(fresh.secrets).map(([name, key]) => [`new ${name}`, key])),
+    "key that was not used": Buffer.from(firstKey),
+    "wrong password": Buffer.from(wrongPassword),
+  };
+  for (const [name, secret] of Object.entries(secrets)) {
+    const leaks = requests.filter(({ bytes }) => contains(bytes, secret)).map(({ url }) => url);
+    expect(leaks, name).toEqual([]);
   }
 });

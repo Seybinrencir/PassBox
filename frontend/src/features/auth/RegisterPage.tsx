@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import * as api from "../../api/account";
 import { ApiError } from "../../api/client";
-import { CopyButton } from "../../components/CopyButton";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { TextField } from "../../components/TextField";
@@ -11,6 +10,7 @@ import { errorText } from "../../i18n/errors";
 import type { MessageKey } from "../../i18n/messages";
 import { prepareAccount, type PreparedAccount } from "./newAccount";
 import { NewPasswordFields, useNewPassword } from "./NewPasswordFields";
+import { RecoveryKeyText } from "./RecoveryKeyText";
 import { useSessionStore } from "./sessionContext";
 
 export function RegisterPage() {
@@ -91,10 +91,7 @@ function Registration({ invite, email }: { invite: string; email: string }) {
     return (
       <Page title={t("recovery.title")}>
         <p className="mt-2 text-muted">{t("recovery.text")}</p>
-        <p className="my-5 rounded-md border border-line bg-surface p-4 font-mono leading-relaxed select-all">
-          {prepared.recoveryKey}
-        </p>
-        <CopyButton text={prepared.recoveryKey} />
+        <RecoveryKeyText text={prepared.recoveryKey} />
         <Form submit="register.submit" onSubmit={register}>
           <label className="flex items-center gap-3">
             <input type="checkbox" required className="size-5 accent-accent" />

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type Loaded<T> =
-  | { status: "loading" }
-  | { status: "failed"; error: unknown }
-  | { status: "ready"; data: T };
+  { status: "loading" } | { status: "failed"; error: unknown } | { status: "ready"; data: T };
 
 /**
  * Loads data for a screen. `reload` fetches it again and keeps showing the old data meanwhile, so

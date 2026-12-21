@@ -41,6 +41,17 @@ export async function changePassword(change: PasswordChange): Promise<void> {
   await request("POST", "account/password/", change);
 }
 
+/** A new Recovery Key. `auth_key` comes from the Master Password, the rest from the new key. */
+export interface RecoveryKeyRenewal {
+  auth_key: string;
+  recovery_auth_key: string;
+  vault_key: VaultKeyCopy;
+}
+
+export async function renewRecoveryKey(renewal: RecoveryKeyRenewal): Promise<void> {
+  await request("POST", "account/recovery-key/", renewal);
+}
+
 export async function listSessions(): Promise<SessionInfo[]> {
   return (await request("GET", "account/sessions/")) as SessionInfo[];
 }

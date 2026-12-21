@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { ApiError } from "../../api/client";
-import { closeOtherSessions, closeSession, listSessions, type SessionInfo } from "../../api/security";
+import {
+  closeOtherSessions,
+  closeSession,
+  listSessions,
+  type SessionInfo,
+} from "../../api/security";
 import { Button } from "../../components/Button";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";

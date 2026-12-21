@@ -21,10 +21,7 @@ export interface Confirmed {
  * Checks a Master Password that the user typed again. Only the right one opens the VEK, so a wrong
  * one gives a `decrypt` error before anything is sent.
  */
-export async function confirmPassword(
-  account: KdfSettings,
-  password: string,
-): Promise<Confirmed> {
+export async function confirmPassword(account: KdfSettings, password: string): Promise<Confirmed> {
   const { authKey, kek } = await deriveMasterKeys(password, account);
   const { id, key } = await getVault();
   await openVault(id, key, kek);
@@ -42,14 +39,18 @@ export async function prepareNewPassword(
   const settings = newKdfSettings();
   const fresh = await deriveMasterKeys(next, settings);
   const copy = await rewrapVaultKey(old.vaultId, old.copy, old.kek, fresh.kek);
-  // A copy that does not open would lock the user out of the vault, so it is not sent.
+  await checkCopy(old.vaultId, copy, fresh.kek);
+  return { ...settings, auth_key: old.authKey, new_auth_key: fresh.authKey, vault_key: copy };
+}
+
+/** A copy that does not open would lock the user out of the vault, so it is never sent. */
+export async function checkCopy(vaultId: string, copy: VaultKeyCopy, kek: Kek): Promise<void> {
   try {
-    await openVault(old.vaultId, copy, fresh.kek);
+    await openVault(vaultId, copy, kek);
   } catch {
     // Not a decrypt error, which would blame the password that the user typed.
     throw new Error("The new copy of the vault key does not open.");
   }
-  return { ...settings, auth_key: old.authKey, new_auth_key: fresh.authKey, vault_key: copy };
 }
 
 /**

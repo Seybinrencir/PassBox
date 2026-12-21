@@ -28,7 +28,11 @@ beforeAll(async () => {
 
 it("the new password opens the same vault key, and the old one no longer does", async () => {
   vi.mocked(api.getVault).mockResolvedValue({ id: account.vault_id, key: master });
-  const before = await openVault(account.vault_id, master, (await deriveMasterKeys(current, account)).kek);
+  const before = await openVault(
+    account.vault_id,
+    master,
+    (await deriveMasterKeys(current, account)).kek,
+  );
   const item = await encryptItem(before, newItemId(), 1, note);
 
   const change = await prepareNewPassword(account, current, next);

@@ -18,6 +18,7 @@ api = [
     path("auth/logout/", accounts.logout),
     path("account/", accounts.account),
     path("account/password/", security.change_password),
+    path("account/recovery-key/", security.renew_recovery_key),
     path("account/sessions/", security.sessions),
     path("account/sessions/<uuid:session_id>/", security.SessionView.as_view()),
     path("account/audit/", history),

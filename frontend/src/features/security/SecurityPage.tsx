@@ -14,6 +14,11 @@ export function SecurityPage() {
             {t("security.password.open")}
           </ButtonLink>
         </Section>
+        <Section title={t("field.recoveryKey")} text={t("security.recoveryKey.text")}>
+          <ButtonLink to="/security/recovery-key" look="secondary" size="small">
+            {t("security.recoveryKey.open")}
+          </ButtonLink>
+        </Section>
         <Section title={t("sessions.title")} text={t("security.sessions.text")}>
           <ButtonLink to="/security/sessions" look="secondary" size="small">
             {t("security.sessions.open")}
