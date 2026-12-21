@@ -75,6 +75,24 @@ it.each([
   await expect(request("GET", "account/")).rejects.toMatchObject({ code, status: response.status });
 });
 
+it("keeps the whole answer of an error, a conflict carries the current item", async () => {
+  const conflict = { code: "conflict", item: { id: "1", revision: 3 } };
+  fetchMock.mockResolvedValue(answer(conflict, 409));
+  await expect(request("PUT", "vaults/1/items/1/", {})).rejects.toMatchObject({
+    code: "conflict",
+    status: 409,
+    answer: conflict,
+  });
+});
+
+it("sends a DELETE request with the token and without a body", async () => {
+  await request("DELETE", "vaults/1/items/1/?revision=3");
+  const [url, options] = fetchMock.mock.calls[0] ?? [];
+  expect(url).toBe("/api/v1/vaults/1/items/1/?revision=3");
+  expect(options?.body).toBeUndefined();
+  expect(sentTokens()).toEqual(["first"]);
+});
+
 it("explains that there was no answer", async () => {
   fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
   await expect(request("GET", "account/")).rejects.toMatchObject({ code: "network", status: 0 });

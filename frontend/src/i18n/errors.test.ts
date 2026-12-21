@@ -14,13 +14,22 @@ it.each([
   "locked_out",
   "network",
   "not_authenticated",
+  "not_found",
   "permission_denied",
   "too_many_requests",
+  "vault_full",
 ])("has a text for %s from the server", (code) => {
   expect(errorText(new ApiError(code))).toBe(`error.${code}`);
 });
 
-it.each<CryptoErrorCode>(["decrypt", "format", "kdf_failed", "kdf_settings", "version"])(
+it.each<CryptoErrorCode>([
+  "decrypt",
+  "format",
+  "item_too_large",
+  "kdf_failed",
+  "kdf_settings",
+  "version",
+])(
   "has a text for %s from the encryption module",
   (code) => {
     expect(errorText(new CryptoError(code))).toBe(`error.${code}`);
