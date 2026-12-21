@@ -610,8 +610,18 @@ def interface_works_in_a_browser(stack: Stack) -> str:
         "PASSBOX_MAILPIT": mailpit,
     }
     projects = [f"--project={browser}" for browser in stack.browsers]
-    command = ("node", str(playwright), "test", "-c", "e2e", *projects)
-    return run(*command, env=env, cwd=frontend).stdout
+    # A folder for each installation, or the second run would delete the traces of the first.
+    output = frontend / "test-results" / ("with-email" if mailpit else "without-email")
+    command = ("node", str(playwright), "test", "-c", "e2e", f"--output={output}", *projects)
+    try:
+        return run(*command, env=env, cwd=frontend).stdout
+    except RuntimeError:
+        # Next to the traces, so that a test that fails only in GitHub Actions can be looked into.
+        # The next stage recreates the containers, and their logs with them.
+        output.mkdir(parents=True, exist_ok=True)
+        logs = stack.compose("logs", "--timestamps", check=False).stdout
+        (output / "containers.log").write_text(logs, encoding="utf-8")
+        raise
 
 
 def lifetime(certificate: dict) -> float:
