@@ -4,7 +4,9 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 4 (Vault) is in progress.** The project owner approved starting it on 2026-12-21. The decisions that were written into the plan for it wait for their approval.
+**Phase 5 (Account security) has not started.** It starts when the project owner approves it.
+
+Phase 4 (Vault) was completed on 2026-12-21. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. On a laptop, a real installation unlocks a vault of 2,000 items and lists them in 2.1 to 3.4 seconds, depending on the browser, and a search answers in less than 0.4 seconds.
 
 Phase 3 (Account and session) was completed on 2026-12-20. The project owner accepted the changes to the plan the same day. The exit tests pass locally and in GitHub Actions with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email. They have not been run on a real phone yet.
 
@@ -19,7 +21,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 1. Infrastructure | An empty app opens on the server over HTTPS | Done (2026-12-19) |
 | 2. Encryption engine | Key derivation, item encryption and recovery pass their tests | Done (2026-12-20) |
 | 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
-| 4. Vault | Items of five types can be added, edited and searched | In progress |
+| 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
 | 5. Account security | 2FA, password change, recovery and session management work | Not started |
 | 6. Admin panel | The admin manages users, invites and the system status | Not started |
 | 7. Release | Backups, hardening, documents and security tests are complete | Not started |
@@ -383,10 +385,10 @@ Files: `backend/apps/vault/`, `backend/tests/test_isolation.py`, `frontend/src/a
 
 Exit tests:
 
-- [ ] Ahmet gets 404 for Mehmet's vault on every endpoint with every method. If a new endpoint is missing from this test, CI fails.
-- [ ] No item name, username or password appears as plain text in a database dump.
-- [ ] Changing the same item in two tabs loses no data; the second tab shows a warning.
-- [ ] Unlocking and searching run smoothly with 2,000 items.
+- [x] Ahmet gets 404 for Mehmet's vault on every endpoint with every method. If a new endpoint is missing from this test, CI fails.
+- [x] No item name, username or password appears as plain text in a database dump.
+- [x] Changing the same item in two tabs loses no data; the second tab shows a warning.
+- [x] Unlocking and searching run smoothly with 2,000 items.
 
 ### Phase 5: Account security
 
