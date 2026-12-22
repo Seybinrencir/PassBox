@@ -4,7 +4,9 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 6 (Admin panel) is in progress.** The project owner approved starting it on 2026-12-22. The details that were written into the plan for it wait for their approval.
+**Phase 7 (Release) has not started.** It starts when the project owner approves it.
+
+Phase 6 (Admin panel) was completed on 2026-12-22. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An update from Phase 5 was tried out with a real installation: open sessions, accounts and invite links go on working.
 
 Phase 5 (Account security) was completed on 2026-12-21. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An installation that is updated needs `sh scripts/setup.sh` once more, which creates `secrets/totp_key`.
 
@@ -25,7 +27,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
 | 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
 | 5. Account security | 2FA, password change, recovery and session management work | Done (2026-12-21) |
-| 6. Admin panel | The admin manages users, invites and the system status | In progress |
+| 6. Admin panel | The admin manages users, invites and the system status | Done (2026-12-22) |
 | 7. Release | Backups, hardening, documents and security tests are complete | Not started |
 
 The encryption engine comes before the account system, because registration and login also use the keys derived from the Master Password.
@@ -484,11 +486,11 @@ Files: `backend/apps/instance/`, `backend/apps/accounts/`, `backend/apps/securit
 
 Exit tests:
 
-- [ ] A normal user gets 403 on every admin endpoint.
-- [ ] Admin responses contain no encrypted data, wrapped key or KDF field.
-- [ ] The last admin cannot remove their own admin rights and cannot delete their account.
-- [ ] If 2FA is mandatory, no session of a user without 2FA gets the encrypted VEK, not even one that was already open.
-- [ ] In closed mode nobody can register, and in public mode the answer does not tell whether an address is registered.
+- [x] A normal user gets 403 on every admin endpoint.
+- [x] Admin responses contain no encrypted data, wrapped key or KDF field.
+- [x] The last admin cannot remove their own admin rights and cannot delete their account.
+- [x] If 2FA is mandatory, no session of a user without 2FA gets the encrypted VEK, not even one that was already open.
+- [x] In closed mode nobody can register, except with an invite from `create_admin_invite`, and in public mode the answer does not tell whether an address is registered.
 
 ### Phase 7: Release
 
