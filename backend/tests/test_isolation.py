@@ -10,7 +10,7 @@ import pytest
 from django.contrib.sessions.models import Session
 from django.urls import URLPattern, get_resolver
 
-from apps.accounts.models import User
+from apps.accounts.models import Invite, User
 from apps.security.models import BackupCode, UserSession
 from apps.security.totp import new_backup_codes
 from apps.vault.models import VaultItem
@@ -60,7 +60,8 @@ FOR_ADMINS = {
     "admin/users/": "GET",
     "admin/users/<uuid:user_id>/": "PATCH, DELETE",
     "admin/users/<uuid:user_id>/2fa/": "DELETE",
-    "admin/invites/": "POST",
+    "admin/invites/": "GET, POST",
+    "admin/invites/<uuid:invite_id>/": "DELETE",
 }
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
@@ -112,12 +113,22 @@ def test_admin_endpoints_are_closed_to_users(route, method):
     """The answer is the same for an ID that exists, for one that does not and for one's own."""
     user, browser = logged_in("ayse@example.com")
     other = create_user("mehmet@example.com")
-    before = list(User.objects.order_by("pk").values())
-    for user_id in (other.pk, uuid.uuid4(), user.pk):
-        response = request(browser, method, address(route, user_id=user_id))
+    invite = Invite.issue("zeynep@example.com")
+
+    def snapshot() -> list:
+        return [*User.objects.order_by("pk").values(), *Invite.objects.order_by("pk").values()]
+
+    before = snapshot()
+    for user_id, invite_id in (
+        (other.pk, invite.public_id),
+        (uuid.uuid4(), uuid.uuid4()),
+        (user.pk, invite.public_id),
+    ):
+        path = address(route, user_id=user_id, invite_id=invite_id)
+        response = request(browser, method, path)
         assert response.status_code == 403
         assert method == "HEAD" or response.json() == {"code": "permission_denied"}
-    assert list(User.objects.order_by("pk").values()) == before
+    assert snapshot() == before
 
 
 @pytest.mark.parametrize("method", METHODS)
@@ -136,7 +147,7 @@ def bodies_for_an_admin(method: str, route: str) -> str:
     return json.dumps(
         {
             "PATCH admin/users/<uuid:user_id>/": {"is_admin": True},
-            "POST admin/invites/": {"email": "mehmet@example.com"},
+            "POST admin/invites/": {"email": "zeynep@example.com"},
         }.get(f"{method} {route}", {})
     )
 
@@ -161,10 +172,12 @@ def test_no_answer_to_an_admin_contains_keys_or_encrypted_data(browser, route, m
     for item in VaultItem.objects.all():
         secrets += [item.ciphertext, item.nonce]
     secrets += BackupCode.objects.values_list("code_hash", flat=True)
-    assert len(secrets) == 2 * 3 + 2 * 2 * 2 + 2 + 10
+    invite = Invite.issue("mehmet@example.com")
+    secrets += [invite.token, invite.token_hash]
+    assert len(secrets) == 2 * 3 + 2 * 2 * 2 + 2 + 10 + 2
     assert all(len(secret) >= 16 for secret in secrets)
 
-    path = address(route, user_id=user.pk)
+    path = address(route, user_id=user.pk, invite_id=invite.public_id)
     response = request(browser, method, path, body=bodies_for_an_admin(method, route))
     assert response.status_code in {200, 201, 204}, response.text
     # The names of the fields, too: an empty or shortened value would not be found above.

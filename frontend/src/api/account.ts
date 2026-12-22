@@ -36,12 +36,6 @@ export interface Vault {
   key: VaultKeyCopy;
 }
 
-export interface Invite {
-  email: string;
-  link: string;
-  expires_at: string;
-}
-
 export async function getInvitedEmail(invite: string): Promise<string> {
   const answer = (await request("POST", "auth/invite/", { invite })) as { email: string };
   return answer.email;
@@ -105,8 +99,4 @@ export async function getVault(): Promise<Vault> {
   const [vault] = (await request("GET", "vaults/")) as Vault[];
   if (!vault) throw new ApiError("unexpected");
   return vault;
-}
-
-export async function createInvite(email: string): Promise<Invite> {
-  return (await request("POST", "admin/invites/", { email })) as Invite;
 }

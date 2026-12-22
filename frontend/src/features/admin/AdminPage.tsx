@@ -15,9 +15,9 @@ export function AdminPage() {
             {t("admin.users.open")}
           </ButtonLink>
         </Section>
-        <Section title={t("invite.title")} text={t("invite.text")}>
+        <Section title={t("invites.title")} text={t("admin.invites.text")}>
           <ButtonLink to="/admin/invites" look="secondary" size="small">
-            {t("invite.submit")}
+            {t("admin.invites.open")}
           </ButtonLink>
         </Section>
       </div>

@@ -61,7 +61,7 @@ export async function openAdmin(page: Page, link: string): Promise<void> {
 
 /** Creates an invite in the app and returns its link. */
 export async function invite(page: Page, email: string): Promise<string> {
-  await openAdmin(page, "Create link");
+  await openAdmin(page, "Manage invites");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Create link" }).click();
   return page.getByText(/\/register#\w+$/).innerText();

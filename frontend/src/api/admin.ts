@@ -49,3 +49,30 @@ export async function deleteUser(id: string): Promise<void> {
 export async function resetTwoFactor(id: string): Promise<void> {
   await request("DELETE", `admin/users/${id}/2fa/`);
 }
+
+/** A registration link that nobody has used yet. The server does not give out the link again. */
+export interface Invite {
+  id: string;
+  email: string;
+  is_admin: boolean;
+  expires_at: string;
+}
+
+export interface NewInvite extends Invite {
+  link: string;
+  /** Whether PassBox sends the link to the address as well. */
+  emailed: boolean;
+}
+
+export async function listInvites(): Promise<Invite[]> {
+  return (await request("GET", "admin/invites/")) as Invite[];
+}
+
+/** Replaces the open invite of the address, if there is one. */
+export async function createInvite(email: string): Promise<NewInvite> {
+  return (await request("POST", "admin/invites/", { email })) as NewInvite;
+}
+
+export async function cancelInvite(id: string): Promise<void> {
+  await request("DELETE", `admin/invites/${id}/`);
+}

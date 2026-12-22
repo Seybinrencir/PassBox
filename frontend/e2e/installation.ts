@@ -54,7 +54,7 @@ export function createAdminInvite(email: string): string {
 
 /** The app does not create an invite for a registered address, so this goes around it. */
 export function forceInvite(email: string): string {
-  const code = `from apps.accounts.models import Invite; print(Invite.issue("${email}")[1])`;
+  const code = `from apps.accounts.models import Invite; print(Invite.issue("${email}").link)`;
   return linkIn(manage("shell", "-c", code));
 }
 

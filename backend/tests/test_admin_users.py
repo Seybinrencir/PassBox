@@ -302,7 +302,7 @@ def test_deleting_a_full_vault_does_not_load_its_items(panel, user):
 
 def test_invites_of_a_deleted_admin_go_on(panel, user):
     second = create_user("second@example.com", is_admin=True)
-    invite, _link = Invite.issue("mehmet@example.com", created_by=second)
+    invite = Invite.issue("mehmet@example.com", created_by=second)
     assert panel.send("DELETE", path_of(second)).status_code == 204
     invite.refresh_from_db()
     assert invite.created_by is None

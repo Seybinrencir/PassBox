@@ -8,7 +8,7 @@ from django.middleware.csrf import get_token
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -152,16 +152,4 @@ def account(request: Request) -> Response:
             "two_factor": two_factor,
             **KdfSettingsSerializer(user).data,
         }
-    )
-
-
-@api_view(["POST"])
-@permission_classes([IsAdminUser])
-def admin_invites(request: Request) -> Response:
-    email = validated(EmailSerializer, request)["email"]
-    if User.objects.filter(email=email).exists():
-        raise ApiError("already_registered")
-    created, link = Invite.issue(email, created_by=request.user)
-    return Response(
-        {"email": created.email, "link": link, "expires_at": created.expires_at}, status=201
     )

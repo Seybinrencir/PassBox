@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { ApiError } from "../../api/client";
 import {
   closeOtherSessions,
   closeSession,
   listSessions,
   type SessionInfo,
 } from "../../api/security";
-import { Button } from "../../components/Button";
+import { Badge } from "../../components/Badge";
+import { ClosableRow } from "../../components/ClosableRow";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
-import { errorText } from "../../i18n/errors";
 import type { MessageKey } from "../../i18n/messages";
 import { BackLink } from "../vault/BackLink";
 import { useDescribe } from "./device";
@@ -68,62 +67,25 @@ export function SessionsPage() {
 function SessionRow({ session, onClosed }: { session: SessionInfo; onClosed: () => void }) {
   const { t } = useI18n();
   const describe = useDescribe();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<MessageKey | null>(null);
   const device = describe.device(session);
-
-  const close = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await closeSession(session.id);
-      onClosed();
-    } catch (caught) {
-      // Closed already, for example by its own logout.
-      if (caught instanceof ApiError && caught.status === 404) onClosed();
-      else setError(errorText(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">
-          {device}
-          {session.current && (
-            <span className="ml-2 rounded-sm border border-accent px-1.5 text-xs text-accent">
-              {t("sessions.current")}
-            </span>
-          )}
-        </p>
-        <p className="text-sm text-muted">
-          {t("sessions.lastSeen", { date: describe.time(session.last_seen_at) })}
-          {session.ip && ` · ${session.ip}`}
-        </p>
-        <p className="text-sm text-muted">
-          {t("sessions.since", { date: describe.time(session.created_at) })}
-        </p>
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {t(error)}
-          </p>
-        )}
-      </div>
-      {!session.current && (
-        <Button
-          look="secondary"
-          size="small"
-          aria-label={t("sessions.closeNamed", { device })}
-          aria-disabled={busy}
-          onClick={() => {
-            if (!busy) void close();
-          }}
-        >
-          {t(busy ? "form.busy" : "sessions.close")}
-        </Button>
-      )}
-    </li>
+    <ClosableRow
+      label="sessions.close"
+      name={t("sessions.closeNamed", { device })}
+      onClose={session.current ? null : () => closeSession(session.id)}
+      onClosed={onClosed}
+    >
+      <p className="flex flex-wrap items-center gap-2 font-medium">
+        {device}
+        {session.current && <Badge>{t("sessions.current")}</Badge>}
+      </p>
+      <p className="text-sm text-muted">
+        {t("sessions.lastSeen", { date: describe.time(session.last_seen_at) })}
+        {session.ip && ` · ${session.ip}`}
+      </p>
+      <p className="text-sm text-muted">
+        {t("sessions.since", { date: describe.time(session.created_at) })}
+      </p>
+    </ClosableRow>
   );
 }

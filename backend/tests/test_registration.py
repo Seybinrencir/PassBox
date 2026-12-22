@@ -12,15 +12,14 @@ from apps.accounts.models import Invite, PendingRegistration, User
 from apps.security.models import RecoveryKit
 from apps.vault.models import Vault, VaultKey
 
-from .conftest import Browser, account_data, create_user, random_base64, token_of
+from .conftest import Browser, account_data, create_user, random_base64
 
 pytestmark = pytest.mark.django_db
 EMAIL = "ayse@example.com"
 
 
 def request_for(email: str = EMAIL, **changes) -> dict:
-    _invite, link = Invite.issue(email)
-    return {"invite": token_of(link), **account_data(**changes)}
+    return {"invite": Invite.issue(email).token, **account_data(**changes)}
 
 
 def registered_after_the_invite() -> dict:

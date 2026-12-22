@@ -30,7 +30,7 @@ def events(email: str = EMAIL) -> list[str]:
 
 def register(browser: Browser) -> None:
     """With email, the account is created by the request with the code, from the same browser."""
-    _invite, link = Invite.issue(EMAIL)
+    link = Invite.issue(EMAIL).link
     request = {"invite": token_of(link), **account_data(auth_key=KEY)}
     response = browser.post("auth/register/", request)
     if response.status_code == 202:

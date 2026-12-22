@@ -90,6 +90,30 @@ test("an admin disables, promotes and deletes accounts", async ({ browser, page 
   await theirs.context().close();
 });
 
+test("an invite is emailed if possible, and can be cancelled", async ({ page }) => {
+  const admin = newEmail("admin");
+  await register(page, createAdminInvite(admin), admin);
+  const email = newEmail("cancelled");
+  const link = await invite(page, email);
+  if (sendsEmail) {
+    await expect(page.getByText(/PassBox also sends it to this address\.$/)).toBeVisible();
+    // On a line of its own, so that mail programs make a link of it.
+    expect((await readEmail(email, "You are invited")).split(/\r?\n/)).toContain(link);
+  } else {
+    await expect(page.getByText(/Pass it on yourself\.$/)).toBeVisible();
+  }
+
+  const row = page.getByRole("listitem").filter({ hasText: email });
+  await expect(row).toHaveCount(1);
+  await page.getByRole("button", { name: `Cancel the invite: ${email}` }).click();
+  await expect(page.getByText(`The invite for ${email} was cancelled.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText(link)).toHaveCount(0);
+
+  await page.goto(link);
+  await expect(page.getByRole("alert")).toContainText("This invite link is not valid.");
+});
+
 test("the last admin stays", async ({ browser, page }) => {
   const { admin, email, theirs } = await registerBoth(page, browser);
   await theirs.context().close();

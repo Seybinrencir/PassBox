@@ -67,7 +67,7 @@ def token_of(link: str) -> str:
 
 
 def create_user(email: str, *, is_admin: bool = False, **changes) -> User:
-    invite, _link = Invite.issue(email, is_admin=is_admin)
+    invite = Invite.issue(email, is_admin=is_admin)
     create_account(invite, hash_keys(account_data(**changes)))
     return User.objects.get(email=email)
 

@@ -1,11 +1,11 @@
 import contextlib
 import hashlib
-import secrets
 import uuid
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.postgres.functions import RandomUUID
 from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -89,6 +89,9 @@ class Invite(models.Model):
 
     LIFETIME = timedelta(hours=72)
 
+    # Names the invite in addresses and to the worker, and the token is derived from it. The
+    # database makes it up, so that the invites from before this field got an ID each as well.
+    public_id = models.UUIDField(db_default=RandomUUID(), unique=True, editable=False)
     email = models.EmailField()
     token_hash = models.CharField(max_length=64, unique=True)
     is_admin = models.BooleanField(default=False)
@@ -109,24 +112,34 @@ class Invite(models.Model):
         return hashlib.sha256(token.encode()).hexdigest()
 
     @classmethod
-    def issue(
-        cls, email: str, *, is_admin: bool = False, created_by: User | None = None
-    ) -> tuple[Invite, str]:
-        """Replaces the open invite of the address. The link is known only at this moment."""
-        email = normalize_email(email)
-        # Only letters and digits, so that chat apps do not cut the link or format parts of it.
-        token = secrets.token_hex(16)
+    def issue(cls, email: str, *, is_admin: bool = False, created_by: User | None = None) -> Invite:
+        """Replaces the open invite of the address."""
+        invite = cls(
+            # Not left to the database here, because the hash of the token has to be stored too.
+            public_id=uuid.uuid4(),
+            email=normalize_email(email),
+            is_admin=is_admin,
+            created_by=created_by,
+            expires_at=timezone.now() + cls.LIFETIME,
+        )
+        invite.token_hash = cls.hash_token(invite.token)
         with transaction.atomic():
-            cls.objects.filter(email=email, used_at=None).delete()
-            invite = cls.objects.create(
-                email=email,
-                token_hash=cls.hash_token(token),
-                is_admin=is_admin,
-                created_by=created_by,
-                expires_at=timezone.now() + cls.LIFETIME,
-            )
+            cls.objects.filter(email=invite.email, used_at=None).delete()
+            invite.save()
+        return invite
+
+    @property
+    def token(self) -> str:
+        """Derived from the ID, so that the worker can write the link into an email although the
+        token is neither stored nor given to a task."""
+        digest = salted_hmac("passbox.invite", str(self.public_id), algorithm="sha256").hexdigest()
+        # Only letters and digits, so that chat apps do not cut the link or format parts of it.
+        return digest[:32]
+
+    @property
+    def link(self) -> str:
         # The part after # is not sent to the server, so the token does not get into its logs.
-        return invite, f"{settings.PASSBOX_URL}/register#{token}"
+        return f"{settings.PASSBOX_URL}/register#{self.token}"
 
 
 class PendingRegistration(models.Model):
