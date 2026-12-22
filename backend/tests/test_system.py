@@ -5,13 +5,18 @@ import socketserver
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
 from celery.exceptions import TimeoutError as ResultTimeoutError
+from django.utils import timezone
 from redis.exceptions import ConnectionError as RedisConnectionError
 
+from apps.instance.models import BackupRun
+
 from .conftest import Browser, create_user, random_base64
+from .test_backups import name as backup_name
 
 pytestmark = pytest.mark.django_db
 EMAIL = "admin@example.com"
@@ -42,9 +47,46 @@ def test_everything_works(panel):
     assert status == {
         "services": {"database": True, "redis": True, "worker": True},
         "email": False,
-        "last_backup": None,
+        "backup": {"set_up": False, "last": None, "late": False, "problem": None},
     }
     assert 0 < disk["free"] <= disk["total"]
+
+
+def test_shows_how_the_last_backup_went(panel, settings):
+    settings.BACKUP_PUBLIC_KEY = "age1public"
+    made = timezone.now().replace(microsecond=0) - timedelta(hours=47)
+    BackupRun.objects.create(
+        started_at=made, status="succeeded", name=backup_name(made), size_bytes=4096, copied_to="r2"
+    )
+    # The one that is running now does not say anything yet.
+    BackupRun.objects.create()
+    last = {"made_at": iso(made), "size": 4096, "copied_to": "r2"}
+    fine = {"set_up": True, "last": last, "late": False, "problem": None}
+    assert backup(panel) == fine
+
+    failed = made + timedelta(days=1)
+    BackupRun.objects.create(
+        started_at=failed, status="failed", problem="storage_refused", detail="AccessDenied"
+    )
+    problem = {"code": "storage_refused", "detail": "AccessDenied", "at": iso(failed)}
+    assert backup(panel) == {**fine, "problem": problem}
+
+    BackupRun.objects.create(status="succeeded", name=backup_name(made), size_bytes=5)
+    assert backup(panel) == {**fine, "last": {**last, "size": 5, "copied_to": None}}
+
+
+def test_says_that_the_last_backup_is_old(panel):
+    made = timezone.now() - timedelta(hours=49)
+    BackupRun.objects.create(status="succeeded", name=backup_name(made), size_bytes=4096)
+    assert backup(panel)["late"] is True
+
+
+def iso(time: datetime) -> str:
+    return time.isoformat().replace("+00:00", "Z")
+
+
+def backup(panel: Browser) -> dict:
+    return panel.get("admin/health/").json()["backup"]
 
 
 @pytest.mark.parametrize(

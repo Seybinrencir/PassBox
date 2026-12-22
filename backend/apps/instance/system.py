@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from apps.security.permissions import ADMIN
 from config.api import ApiError
 
+from .backups import backup_status
 from .status import database_answers, redis_answers, worker_answers
 from .tasks import send_test_email
 
@@ -34,8 +35,7 @@ def system_status(_request: Request) -> Response:
             },
             "disk": {"free": disk.free, "total": disk.total},
             "email": bool(settings.EMAIL_HOST),
-            # PassBox makes no backups before Phase 7.
-            "last_backup": None,
+            "backup": backup_status(),
         }
     )
 

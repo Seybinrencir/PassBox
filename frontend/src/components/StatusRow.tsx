@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 const dotColor = { neutral: "bg-muted", ok: "bg-ok", failed: "bg-danger" };
 
 /** A line of a status list. The help below it says what to do if something is wrong. */
@@ -10,7 +12,7 @@ export function StatusRow({
   label: string;
   state: keyof typeof dotColor;
   value: string;
-  help?: string | false;
+  help?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 py-3">
