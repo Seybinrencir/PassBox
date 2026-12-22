@@ -152,16 +152,35 @@ class PendingRegistration(models.Model):
     LIFETIME = timedelta(hours=1)
     MAX_ATTEMPTS = 5
     MAX_PER_INVITE = 5
+    # In public mode, for the addresses that anyone can type.
+    MAX_PER_ADDRESS = 3
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    invite = models.ForeignKey(Invite, on_delete=models.CASCADE, related_name="registrations")
+    invite = models.ForeignKey(
+        Invite, null=True, blank=True, on_delete=models.CASCADE, related_name="registrations"
+    )
+    # Only without an invite, in public mode.
+    email = models.EmailField(max_length=254, blank=True, db_index=True)
     # What registration.create_account needs. The two authentication keys are already hashed.
     data = models.JSONField()
     attempts = models.PositiveSmallIntegerField(default=0)
     expires_at = models.DateTimeField()
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(invite__isnull=False, email="")
+                | models.Q(invite__isnull=True) & ~models.Q(email=""),
+                name="pending_registration_invite_or_email",
+            ),
+        ]
+
     def __str__(self) -> str:
         return f"Pending registration {self.id}"
+
+    @property
+    def address(self) -> str:
+        return self.invite.email if self.invite else self.email
 
     @property
     def code(self) -> str:

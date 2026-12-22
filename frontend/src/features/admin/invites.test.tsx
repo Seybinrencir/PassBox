@@ -91,6 +91,15 @@ it("keeps no old link on the screen if the next invite fails", async () => {
   expect(screen.queryByText(link)).toBeNull();
 });
 
+it("tells admins that they have closed registration themselves", async () => {
+  vi.mocked(api.createInvite).mockRejectedValue(new ApiError("registration_closed", 409));
+  show();
+  create("ayse@example.com");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "You have closed registration in the settings, so no invites can be created.",
+  );
+});
+
 it("cancels an invite and takes its link away", async () => {
   show();
   create("ayse@example.com");

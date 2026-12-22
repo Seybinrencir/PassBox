@@ -20,6 +20,11 @@ export function AdminPage() {
             {t("admin.invites.open")}
           </ButtonLink>
         </Section>
+        <Section title={t("settings.title")} text={t("admin.settings.text")}>
+          <ButtonLink to="/admin/settings" look="secondary" size="small">
+            {t("admin.settings.open")}
+          </ButtonLink>
+        </Section>
       </div>
       <BackLink />
     </Page>

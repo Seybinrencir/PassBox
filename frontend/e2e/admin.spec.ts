@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
+  chooseKeys,
   expectOpenVault,
   invite,
   logIn,
@@ -9,7 +10,18 @@ import {
   register,
   turnOnTwoFactor,
 } from "./account";
-import { createAdminInvite, makeOnlyAdmin, newEmail, readEmail, sendsEmail } from "./installation";
+import {
+  createAdminInvite,
+  makeOnlyAdmin,
+  newEmail,
+  readCode,
+  readEmail,
+  resetSettings,
+  sendsEmail,
+} from "./installation";
+
+// The other tests expect the settings of a new installation, also after a test that failed.
+test.afterEach(resetSettings);
 
 /** Registers an admin, and someone who the admin invites, each in a browser of their own. */
 async function registerBoth(
@@ -112,6 +124,80 @@ test("an invite is emailed if possible, and can be cancelled", async ({ page }) 
 
   await page.goto(link);
   await expect(page.getByRole("alert")).toContainText("This invite link is not valid.");
+});
+
+async function chooseMode(page: Page, mode: string): Promise<void> {
+  await openAdmin(page, "Change settings");
+  await page.getByRole("radio", { name: mode }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("The settings were saved.")).toBeVisible();
+}
+
+test("while registration is closed, nobody can register", async ({ browser, page }) => {
+  const admin = newEmail("admin");
+  await register(page, createAdminInvite(admin), admin);
+  const email = newEmail("closed");
+  const link = await invite(page, email);
+  await chooseMode(page, "Nobody");
+
+  const theirs = await (await browser.newContext()).newPage();
+  await theirs.goto("/");
+  await expect(
+    theirs.getByText("New accounts cannot be created at the moment.", { exact: true }),
+  ).toBeVisible();
+  for (const address of [link, "/register"]) {
+    await theirs.goto(address);
+    await expect(theirs.getByText("New accounts cannot be created at the moment. Ask")).toBeVisible();
+    await expect(theirs.getByRole("textbox")).toHaveCount(0);
+  }
+  await openAdmin(page, "Manage invites");
+  await page.getByLabel("Email").fill(newEmail("refused"));
+  await page.getByRole("button", { name: "Create link" }).click();
+  await expect(page.getByRole("alert")).toContainText("You have closed registration");
+
+  // The person who runs the server can still create an admin, and the link works again later.
+  const second = newEmail("second-admin");
+  await register(theirs, createAdminInvite(second), second);
+  await theirs.getByRole("button", { name: "Log out" }).click();
+  await chooseMode(page, "Only people with an invite");
+  await register(theirs, link, email);
+  await theirs.context().close();
+});
+
+test("in public mode, anyone registers with an address that they confirm", async ({
+  browser,
+  page,
+}) => {
+  const admin = newEmail("admin");
+  await register(page, createAdminInvite(admin), admin);
+  if (!sendsEmail) {
+    await openAdmin(page, "Change settings");
+    await expect(page.getByRole("radio", { name: "Everyone" })).toBeDisabled();
+    return;
+  }
+  await chooseMode(page, "Everyone");
+
+  const theirs = await (await browser.newContext()).newPage();
+  const typeAddress = async (email: string) => {
+    await theirs.goto("/");
+    await theirs.getByRole("link", { name: "Create an account" }).click();
+    await expect(theirs.getByRole("heading", { name: "Create your account" })).toBeVisible();
+    await theirs.getByLabel("Email").fill(email);
+    await theirs.getByRole("button", { name: "Continue" }).click();
+    await chooseKeys(theirs);
+    await expect(theirs.getByLabel("Verification code")).toBeVisible();
+  };
+  // An address with an account looks like any other one. Only its owner learns the difference.
+  await typeAddress(admin);
+  await readEmail(admin, "already has an account");
+
+  const email = newEmail("public");
+  await typeAddress(email);
+  await theirs.getByLabel("Verification code").fill(await readCode(email));
+  await theirs.getByRole("button", { name: "Verify" }).click();
+  await expectOpenVault(theirs);
+  await expect(theirs.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+  await theirs.context().close();
 });
 
 test("the last admin stays", async ({ browser, page }) => {

@@ -16,6 +16,10 @@ from apps.accounts.tasks import send_invite_email
 from apps.audit.history import Event, record
 from config.api import ApiError, validated
 
+from .models import InstanceSettings
+
+Mode = InstanceSettings.RegistrationMode
+
 
 def invite_data(invite: Invite) -> dict:
     return {
@@ -36,6 +40,8 @@ class InvitesView(APIView):
 
     def post(self, request: Request) -> Response:
         email = validated(EmailSerializer, request)["email"]
+        if InstanceSettings.current().registration_mode == Mode.CLOSED:
+            raise ApiError("registration_closed", 409)
         if User.objects.filter(email=email).exists():
             raise ApiError("already_registered")
         with transaction.atomic():

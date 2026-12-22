@@ -11,6 +11,7 @@ from django.contrib.sessions.models import Session
 from django.urls import URLPattern, get_resolver
 
 from apps.accounts.models import Invite, User
+from apps.instance.models import InstanceSettings
 from apps.security.models import BackupCode, UserSession
 from apps.security.totp import new_backup_codes
 from apps.vault.models import VaultItem
@@ -28,6 +29,7 @@ pytestmark = pytest.mark.django_db
 PUBLIC = {
     "health/": "GET",
     "auth/csrf/": "GET",
+    "auth/registration/": "GET",
     "auth/prelogin/": "POST",
     "auth/invite/": "POST",
     "auth/register/": "POST",
@@ -62,6 +64,7 @@ FOR_ADMINS = {
     "admin/users/<uuid:user_id>/2fa/": "DELETE",
     "admin/invites/": "GET, POST",
     "admin/invites/<uuid:invite_id>/": "DELETE",
+    "admin/settings/": "GET, PATCH",
 }
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
@@ -116,7 +119,8 @@ def test_admin_endpoints_are_closed_to_users(route, method):
     invite = Invite.issue("zeynep@example.com")
 
     def snapshot() -> list:
-        return [*User.objects.order_by("pk").values(), *Invite.objects.order_by("pk").values()]
+        tables = (User, Invite, InstanceSettings)
+        return [row for table in tables for row in table.objects.order_by("pk").values()]
 
     before = snapshot()
     for user_id, invite_id in (
@@ -148,6 +152,7 @@ def bodies_for_an_admin(method: str, route: str) -> str:
         {
             "PATCH admin/users/<uuid:user_id>/": {"is_admin": True},
             "POST admin/invites/": {"email": "zeynep@example.com"},
+            "PATCH admin/settings/": {"registration_mode": "closed"},
         }.get(f"{method} {route}", {})
     )
 

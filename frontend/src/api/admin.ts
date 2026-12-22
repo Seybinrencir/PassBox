@@ -1,3 +1,4 @@
+import type { RegistrationMode } from "./account";
 import { request } from "./client";
 
 /** What an admin sees of a user. The vault stays closed to them. */
@@ -75,4 +76,21 @@ export async function createInvite(email: string): Promise<NewInvite> {
 
 export async function cancelInvite(id: string): Promise<void> {
   await request("DELETE", `admin/invites/${id}/`);
+}
+
+export interface InstanceSettings {
+  registration_mode: RegistrationMode;
+  /** Whether PassBox can send email. Public registration needs it. */
+  email: boolean;
+}
+
+export async function getSettings(): Promise<InstanceSettings> {
+  return (await request("GET", "admin/settings/")) as InstanceSettings;
+}
+
+/** Returns all settings as they are now. */
+export async function changeSettings(
+  changes: Partial<Omit<InstanceSettings, "email">>,
+): Promise<InstanceSettings> {
+  return (await request("PATCH", "admin/settings/", changes)) as InstanceSettings;
 }

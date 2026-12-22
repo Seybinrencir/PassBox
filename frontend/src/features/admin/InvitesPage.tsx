@@ -13,6 +13,7 @@ import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
+import { errorText } from "../../i18n/errors";
 import type { MessageKey } from "../../i18n/messages";
 import { useDescribe } from "../../components/device";
 import { Loading } from "../../components/Loading";
@@ -37,6 +38,11 @@ export function InvitesPage() {
       <p className="mt-2 text-muted">{t("invites.text")}</p>
       <Form
         submit="invite.submit"
+        explain={(error) => {
+          const text = errorText(error);
+          // The general text sends people to their admin, who is the one reading this.
+          return text === "error.registration_closed" ? "invites.closed" : text;
+        }}
         onSubmit={async (field) => {
           setCreated(null);
           setEnded(null);

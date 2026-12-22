@@ -84,6 +84,15 @@ export function expireInvite(email: string): void {
   manage("shell", "-c", code);
 }
 
+/** The settings that a new installation starts with. */
+export function resetSettings(): void {
+  manage(
+    "shell",
+    "-c",
+    "from apps.instance.models import InstanceSettings; InstanceSettings.objects.all().delete()",
+  );
+}
+
 /** Every other admin becomes a user, because the tests share one installation. */
 export function makeOnlyAdmin(email: string): void {
   const code = `from apps.accounts.models import User; User.objects.exclude(email="${email}").update(is_staff=False)`;

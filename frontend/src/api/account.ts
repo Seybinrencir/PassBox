@@ -36,14 +36,25 @@ export interface Vault {
   key: VaultKeyCopy;
 }
 
+/** Who can register: only invited people, everyone, or nobody. */
+export type RegistrationMode = "invite" | "public" | "closed";
+
+/** The invite, or the address that the user typed in public mode. */
+export type Registrant = { invite: string } | { email: string };
+
+export async function getRegistrationMode(): Promise<RegistrationMode> {
+  const answer = (await request("GET", "auth/registration/")) as { mode: RegistrationMode };
+  return answer.mode;
+}
+
 export async function getInvitedEmail(invite: string): Promise<string> {
   const answer = (await request("POST", "auth/invite/", { invite })) as { email: string };
   return answer.email;
 }
 
 /** Returns null if the account is ready, otherwise the ID that belongs to the emailed code. */
-export async function register(invite: string, account: NewAccount): Promise<string | null> {
-  const answer = (await request("POST", "auth/register/", { invite, ...account })) as {
+export async function register(who: Registrant, account: NewAccount): Promise<string | null> {
+  const answer = (await request("POST", "auth/register/", { ...who, ...account })) as {
     verification: string | null;
   };
   return answer.verification;

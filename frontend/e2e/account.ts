@@ -8,6 +8,11 @@ export const wrongPassword = "Yanlış parola, beş harf";
 
 export async function prepareRegistration(page: Page, link: string): Promise<string> {
   await page.goto(link);
+  return chooseKeys(page);
+}
+
+/** The Master Password and the Recovery Key of a new account, which the last click sends. */
+export async function chooseKeys(page: Page): Promise<string> {
   await page.getByLabel("Master Password", { exact: true }).fill(password);
   await page.getByLabel("Repeat the Master Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Continue" }).click();

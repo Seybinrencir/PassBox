@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Invite, User
 from apps.accounts.registration import create_account, hash_keys
+from apps.instance.models import InstanceSettings
 from apps.security.models import TotpDevice
 from apps.security.totp import encrypt_secret
 
@@ -70,6 +71,11 @@ def create_user(email: str, *, is_admin: bool = False, **changes) -> User:
     invite = Invite.issue(email, is_admin=is_admin)
     create_account(invite, hash_keys(account_data(**changes)))
     return User.objects.get(email=email)
+
+
+def choose(**settings) -> None:
+    """As if an admin had chosen this for the installation."""
+    InstanceSettings.objects.update_or_create(defaults=settings)
 
 
 def turn_on_two_factor(user: User) -> str:

@@ -20,7 +20,7 @@ def send_registration_email(registration_id: str) -> None:
     )
     if registration is None:
         return
-    email = registration.invite.email
+    email = registration.address
     if User.objects.filter(email=email).exists():
         subject = "PassBox registration / PassBox kaydı"
         message = (
