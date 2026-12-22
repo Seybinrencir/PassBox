@@ -252,12 +252,13 @@ The security history keeps logins and changes to the account for 180 days, witho
 
 ### Backups
 
-1. Once a day after 02:00 UTC, `worker` saves the database with `pg_dump` and encrypts it with `age` before anything reaches the disk. `beat` asks every hour whether the backup of the day is still missing, so a server that was switched off or a storage that did not answer catches up.
+1. Once a day after 02:00 UTC, `worker` saves the database with `pg_dump` and encrypts it with `age` before anything reaches the disk. `beat` asks every hour whether the backup of the day is still missing, so a server that was switched off or a storage that did not answer catches up. As long as there is no account, there is nothing to back up; an empty installation that waits for a restore then adds nothing to the bucket.
 2. A backup stays on the server, in the `backups` volume, and is copied to a bucket at Backblaze B2 or Cloudflare R2. The admin chooses one of the two. The copy is optional, but without it the panel says that the backups are lost together with the server.
-3. In both places, the newest backup of each of the last 7 days and of each of the last 4 weeks is kept. Older ones are deleted, but never before a new one is complete. B2 only hides a deleted file and keeps its old versions, so PassBox deletes those as well. Files with other names are left alone.
-4. The server has only the public key. `scripts/backup.sh setup` creates the key pair and shows the private key once. It is needed only to restore a backup, and is neither stored nor logged then.
-5. Sessions are not in a backup. A session that was closed later would come back to life with it, and the file would contain cookies that still work.
-6. `scripts/restore.sh` replaces the whole database in a single transaction. If the key is wrong or the file is damaged, the old data stays.
+3. In both places, the newest backup of each of the last 7 days and of each of the last 4 weeks is kept; days and weeks without a backup do not count. Of the last 2 days every backup is kept, so that the one from before an update survives the next one. The others are deleted, but never before a new one is complete. B2 only hides a deleted file and keeps its old versions, so PassBox deletes those as well.
+4. The name of a backup contains the address of the installation. In the bucket, PassBox deletes only the backups of its own address, so a second installation that uses the same bucket, for example to try out a restore, loses nothing. If the key of the storage may not delete, the old copies stay and the backup still counts as complete.
+5. The server has only the public key. `scripts/backup.sh setup` creates the key pair and shows the private key once. It is needed only to restore a backup, and is neither stored nor logged then.
+6. Sessions are not in a backup. A session that was closed later would come back to life with it, and the file would contain cookies that still work.
+7. `scripts/restore.sh` replaces the whole database in a single transaction. If the key is wrong or the file is damaged, the old data stays.
 
 The `.env` file and the `secrets/` folder are not in the backup, because one stolen file would then be enough for everything. The documents say that they must be stored separately: without `secrets/totp_key`, users with 2FA need a backup code after the restore.
 
@@ -276,7 +277,7 @@ The `.env` file and the `secrets/` folder are not in the backup, because one sto
 - If `secrets/totp_key` is lost, the codes of the authenticator apps stop working; users need a backup code, or the admin resets their 2FA.
 - After a 2FA reset, and as long as a user has not set up a mandatory 2FA, the Master Password alone is enough to log in and to set 2FA up.
 - In public mode, everyone with a mailbox can store 5,000 items of 64 KB, about 300 MB. A few hundred accounts are enough to fill the disk of a small server. The system status warns when less than a tenth of it is free.
-- Whoever controls the server can also delete the copies of the backups, because PassBox deletes the old ones with the same key.
+- Whoever controls the server can also delete the copies of the backups, because PassBox deletes the old ones with the same key. A key that may not delete prevents this; the old copies then have to be deleted by a rule of the bucket.
 - A restored backup brings back the state of its day. A Master Password, a Recovery Key or a 2FA backup code that was replaced or used later is valid again, and a deleted account is back.
 - If the private key of the backups is lost, nobody can open them. New ones can be made with a new key.
 - The browser and the operating system come from the User-Agent header, which anyone can change. The new device alert does not catch someone who imitates the owner's browser.
@@ -315,7 +316,7 @@ Fourteen tables are spread over five Django apps. The name, type and folder of a
 | vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Folders are encrypted items here too. The browser creates the ID, which is unique only within its vault: the primary key is the vault and the ID |
 | audit | `AuditLog` | id (UUID), user, event, target_id, ip, user_agent, created_at | No content is written; deleted after 180 days |
 | instance | `InstanceSettings` | registration_mode, require_2fa | A single row; without it, the defaults apply |
-| instance | `BackupRun` | started_at, finished_at, status, size_bytes, copied_to, problem, detail | What the panel says about the last backup; `problem` is a code, `detail` is the answer of the storage. Deleted after 180 days |
+| instance | `BackupRun` | started_at, finished_at, status, name, size_bytes, copied_to, problem, detail | What the panel says about the last backup; `problem` is a code, `detail` is the answer of the storage. Deleted after 180 days |
 
 - `revision` increases by one with every change and keeps two devices from overwriting each other's changes.
 - `version` holds the encryption format; if the algorithm changes, old items can still be read.
