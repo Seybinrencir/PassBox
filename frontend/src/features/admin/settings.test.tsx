@@ -54,15 +54,34 @@ it("shows who can register and changes it", async () => {
   fireEvent.click(choice("Everyone"));
   save();
   expect(await screen.findByText("The settings were saved.")).toBeDefined();
-  expect(api.changeSettings).toHaveBeenCalledExactlyOnceWith({
-    registration_mode: "public",
-    require_2fa: false,
-  });
+  expect(api.changeSettings).toHaveBeenCalledExactlyOnceWith({ registration_mode: "public" });
   expect(choice("Everyone").checked).toBe(true);
 
   // The next choice has not been saved yet.
   fireEvent.click(choice("Nobody"));
   expect(screen.queryByText("The settings were saved.")).toBeNull();
+});
+
+it("leaves alone what another admin has changed meanwhile", async () => {
+  vi.mocked(api.changeSettings).mockImplementation((changes) =>
+    Promise.resolve({ ...settings, require_2fa: true, ...changes }),
+  );
+  await show();
+  const mandatory = screen.getByRole<HTMLInputElement>("checkbox");
+  // Tried out and taken back, so this admin does not want to change it.
+  fireEvent.click(mandatory);
+  fireEvent.click(mandatory);
+  fireEvent.click(choice("Nobody"));
+  save();
+  await screen.findByText("The settings were saved.");
+  expect(api.changeSettings).toHaveBeenCalledExactlyOnceWith({ registration_mode: "closed" });
+  expect(mandatory.checked).toBe(true);
+
+  // From here on, that is what the page starts from.
+  fireEvent.click(mandatory);
+  save();
+  await screen.findByText("The settings were saved.");
+  expect(api.changeSettings).toHaveBeenLastCalledWith({ require_2fa: false });
 });
 
 it("does not offer public registration without email", async () => {
@@ -76,13 +95,25 @@ it("does not offer public registration without email", async () => {
 it("explains what public registration misses after email was removed from the server", async () => {
   const chosen = { ...settings, registration_mode: "public", email: false } as const;
   vi.mocked(api.getSettings).mockResolvedValue(chosen);
-  vi.mocked(api.changeSettings).mockRejectedValue(new ApiError("email_not_set_up", 409));
   await show();
   expect(choice("Everyone").checked).toBe(true);
   expect(screen.getByText(/only people with an invite can create an account\.$/)).toBeDefined();
+
+  // The rest can be changed without giving that up.
+  fireEvent.click(screen.getByRole("checkbox"));
+  save();
+  await screen.findByText("The settings were saved.");
+  expect(api.changeSettings).toHaveBeenCalledExactlyOnceWith({ require_2fa: true });
+});
+
+it("explains why the settings were not saved", async () => {
+  vi.mocked(api.changeSettings).mockRejectedValue(new ApiError("email_not_set_up", 409));
+  await show();
+  fireEvent.click(choice("Everyone"));
   save();
   expect((await screen.findByRole("alert")).textContent).toBe("Email is not set up on this server.");
   expect(screen.queryByText("The settings were saved.")).toBeNull();
+  expect(choice("Everyone").checked).toBe(true);
 });
 
 it("makes 2FA mandatory and optional again", async () => {
@@ -96,10 +127,7 @@ it("makes 2FA mandatory and optional again", async () => {
     expect(screen.queryByText("The settings were saved.")).toBeNull();
     save();
     await screen.findByText("The settings were saved.");
-    expect(api.changeSettings).toHaveBeenLastCalledWith({
-      registration_mode: "invite",
-      require_2fa: chosen,
-    });
+    expect(api.changeSettings).toHaveBeenLastCalledWith({ require_2fa: chosen });
   }
 });
 
@@ -111,8 +139,5 @@ it("asks admins to use 2FA themselves before they can make it mandatory", async 
   fireEvent.click(choice("Nobody"));
   save();
   await screen.findByText("The settings were saved.");
-  expect(api.changeSettings).toHaveBeenCalledWith({
-    registration_mode: "closed",
-    require_2fa: false,
-  });
+  expect(api.changeSettings).toHaveBeenCalledWith({ registration_mode: "closed" });
 });

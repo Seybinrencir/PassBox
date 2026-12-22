@@ -44,29 +44,31 @@ function SettingsForm({
   onChanged: (settings: InstanceSettings) => void;
 }) {
   const { t } = useI18n();
+  const [chosen, setChosen] = useState(settings);
   const [saved, setSaved] = useState(false);
+  const choose = (changes: Partial<InstanceSettings>) => {
+    setChosen({ ...chosen, ...changes });
+    // What is chosen now has not been saved yet.
+    setSaved(false);
+  };
+  const { registration_mode, require_2fa } = chosen;
   return (
     <>
       <Form
         submit="settings.save"
-        onSubmit={async (field) => {
+        onSubmit={async () => {
           setSaved(false);
-          onChanged(
-            await changeSettings({
-              registration_mode: field("registration_mode") as RegistrationMode,
-              require_2fa: field("require_2fa") === "on",
-            }),
-          );
+          // The rest may be older than what another admin has chosen meanwhile.
+          const current = await changeSettings({
+            ...(registration_mode !== settings.registration_mode && { registration_mode }),
+            ...(require_2fa !== settings.require_2fa && { require_2fa }),
+          });
+          onChanged(current);
+          setChosen(current);
           setSaved(true);
         }}
       >
-        <div
-          className="space-y-8"
-          onChange={() => {
-            // What is chosen now has not been saved yet.
-            setSaved(false);
-          }}
-        >
+        <div className="space-y-8">
           <fieldset className="space-y-4">
             <legend className="mb-3 font-medium">{t("settings.registration")}</legend>
             {modes.map((mode) => {
@@ -78,7 +80,10 @@ function SettingsForm({
                   type="radio"
                   name="registration_mode"
                   value={mode}
-                  defaultChecked={settings.registration_mode === mode}
+                  checked={registration_mode === mode}
+                  onChange={() => {
+                    choose({ registration_mode: mode });
+                  }}
                   disabled={impossible && settings.registration_mode !== mode}
                   label={t(`settings.${mode}`)}
                   hint={t(impossible ? "settings.publicNeedsEmail" : `settings.${mode}Text`)}
@@ -91,7 +96,10 @@ function SettingsForm({
             <ChoiceField
               type="checkbox"
               name="require_2fa"
-              defaultChecked={settings.require_2fa}
+              checked={require_2fa}
+              onChange={() => {
+                choose({ require_2fa: !require_2fa });
+              }}
               disabled={!hasTwoFactor}
               label={t("settings.require2fa")}
               hint={
