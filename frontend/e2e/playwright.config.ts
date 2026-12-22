@@ -23,6 +23,8 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   reporter: "list",
   use: {
+    // As long as for an expectation. Otherwise a missing button takes the time of the whole test.
+    actionTimeout: 20_000,
     baseURL: installation ?? "http://localhost:5173",
     locale: "en-US",
     // The browser does not know PassBox's own certificate.
