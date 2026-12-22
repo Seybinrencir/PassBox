@@ -144,7 +144,7 @@ function Part({
   return (
     <section className="mt-8">
       <h2 className="font-medium">{title}</h2>
-      <p className="mt-1 mb-3 text-sm text-muted">{text}</p>
+      <p className="mt-1 mb-6 text-sm text-muted">{text}</p>
       {children}
     </section>
   );
