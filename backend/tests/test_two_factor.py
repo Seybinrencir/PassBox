@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pyotp
@@ -164,9 +164,11 @@ def test_the_user_is_told_when_2fa_is_turned_off(
 def test_a_code_is_accepted_once(user, browser):
     secret, _codes = turn_on(browser)
     device = TotpDevice.objects.get(user=user)
-    # The code that confirmed the setup.
-    assert not use_totp_code(device, pyotp.TOTP(secret).now())
-    later = pyotp.TOTP(secret).at(datetime.now(UTC) + timedelta(seconds=30))
+    # Not by the clock, because the next step can begin at any moment.
+    confirmed, later = (
+        pyotp.TOTP(secret).generate_otp(device.last_used_step + step) for step in (0, 1)
+    )
+    assert not use_totp_code(device, confirmed)
     assert use_totp_code(device, later)
     assert not use_totp_code(device, later)
 

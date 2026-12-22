@@ -1,6 +1,7 @@
 """Settings shared by all environments."""
 
 from datetime import timedelta
+from pathlib import Path
 
 from celery.schedules import crontab
 
@@ -119,7 +120,16 @@ CELERY_TASK_TIME_LIMIT = 120
 CELERY_BEAT_SCHEDULE = {
     "heartbeat": {"task": "apps.instance.tasks.heartbeat", "schedule": 60},
     "cleanup": {"task": "apps.instance.tasks.cleanup", "schedule": crontab(hour=3, minute=0)},
+    "backup": {"task": "apps.instance.tasks.daily_backup", "schedule": crontab(minute=5)},
 }
+
+# scripts/backup.sh fills these in. Without the public key there are no backups.
+BACKUP_PUBLIC_KEY = env("BACKUP_PUBLIC_KEY", "")
+# The address of a bucket at Backblaze B2 or Cloudflare R2, optional.
+BACKUP_STORAGE = env("BACKUP_STORAGE", "")
+BACKUP_STORAGE_KEY_ID = env("BACKUP_STORAGE_KEY_ID", "")
+BACKUP_STORAGE_KEY = ""
+BACKUP_FOLDER = Path("/backups")
 
 LOGGING = {
     "version": 1,

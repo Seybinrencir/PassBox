@@ -8,8 +8,11 @@ from django.contrib.sessions.backends.db import SessionStore
 from django.core.mail import get_connection, send_mail
 from django.utils import timezone
 
-from apps.accounts.models import EmailCode, PendingRegistration
+from apps.accounts.models import EmailCode, PendingRegistration, User
 from apps.audit.models import AuditLog
+
+from .backups import is_due, make_backup, start_of_day
+from .models import BackupRun
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +31,18 @@ def cleanup() -> None:
     PendingRegistration.objects.filter(expires_at__lte=now).delete()
     EmailCode.objects.filter(expires_at__lte=now).delete()
     AuditLog.objects.filter(created_at__lte=now - AuditLog.KEPT_FOR).delete()
+    BackupRun.objects.filter(started_at__lte=now - BackupRun.KEPT_FOR).delete()
+
+
+# Hours, because a large backup can take long to reach the storage.
+@shared_task(time_limit=6 * 60 * 60)
+def daily_backup() -> None:
+    """Beat asks every hour. A server that was off, or a storage that did not answer, catches up."""
+    now = timezone.now()
+    # Without an account there is nothing to lose. An empty installation can be one that waits for
+    # a restore, and its backup would only be in the way of the real ones.
+    if settings.BACKUP_PUBLIC_KEY and User.objects.exists() and is_due(now):
+        make_backup(since=start_of_day(now))
 
 
 def email_problem(error: Exception) -> str:

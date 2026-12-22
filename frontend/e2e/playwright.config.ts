@@ -36,7 +36,15 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: devices["Desktop Chrome"] },
-    { name: "firefox", use: devices["Desktop Firefox"] },
+    {
+      name: "firefox",
+      use: {
+        ...devices["Desktop Firefox"],
+        // Firefox remembers the addresses that the tests type. In the moment after a field was filled
+        // in, it looks for suggestions, and a click on the button below it can get lost then.
+        launchOptions: { firefoxUserPrefs: { "browser.formfill.enable": false } },
+      },
+    },
     { name: "webkit", use: devices["Desktop Safari"] },
   ],
   ...(!installation && { webServer: developmentServers }),

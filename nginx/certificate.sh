@@ -2,12 +2,16 @@
 # PASSBOX_TLS=own: creates PassBox's own certificate authority (CA) and signs the server
 # certificate with it. Someone who adds the CA to their device once sees no warning, and that does
 # not change when the server certificate is renewed.
+#
+# This runs in the container "certificate", which ends before nginx starts.
 set -eu
 [ "$PASSBOX_TLS" = own ] || exit 0
 
+# Everything belongs to root at first. The files for nginx follow at the end.
 umask 077
 # A new address needs a new CA, the old one stays in its folder.
-dir="/var/lib/passbox/own/$PASSBOX_HOST"
+own=/var/lib/passbox/own
+dir="$own/$PASSBOX_HOST"
 mkdir -p "$dir"
 cd "$dir"
 
@@ -26,6 +30,8 @@ case "$PASSBOX_HOST" in
 esac
 
 if [ ! -s ca.crt ]; then
+    # The devices show this name. It can have 64 characters, and a domain name can be longer.
+    ca_name=$(printf 'PassBox %.56s' "$PASSBOX_HOST")
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 \
         -keyout ca.key -out ca.crt.new -config /dev/stdin <<CONFIG
 [req]
@@ -33,7 +39,7 @@ prompt = no
 distinguished_name = name
 x509_extensions = extensions
 [name]
-CN = PassBox $PASSBOX_HOST
+CN = $ca_name
 [extensions]
 basicConstraints = critical, CA:TRUE, pathlen:0
 keyUsage = critical, keyCertSign
@@ -68,5 +74,11 @@ CONFIG
     mv server.crt.new server.crt
     echo "The server certificate was created."
 fi
+
+# nginx runs in this group and only reads. The key of the CA stays with root: whoever breaks into
+# nginx cannot sign certificates that the devices of the users would trust.
+chgrp nginx "$own" "$dir" ca.crt server.crt server.key
+chmod 750 "$own" "$dir"
+chmod 640 ca.crt server.crt server.key
 
 echo "Fingerprint of the PassBox CA: $(openssl x509 -in ca.crt -noout -fingerprint -sha256 | cut -d= -f2)"

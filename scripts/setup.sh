@@ -73,6 +73,7 @@ write_secret django_secret_key "$(random_hex 48)"
 write_secret postgres_password "$(random_hex 24)"
 write_secret email_password ""
 write_secret totp_key "$(random_hex 32)"
+write_secret backup_storage_key ""
 
 echo
-echo "Ready. To start PassBox: docker compose up -d --build"
+echo "Ready. To start PassBox: docker compose up -d"

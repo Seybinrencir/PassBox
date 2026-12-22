@@ -1,4 +1,5 @@
-# For scripts/smoke_test.py: Pebble replaces Let's Encrypt and Mailpit replaces the SMTP server.
+# For scripts/smoke_test.py: Pebble replaces Let's Encrypt, Mailpit replaces the SMTP server, and
+# two S3 servers replace Backblaze B2 and Cloudflare R2.
 # The script sets EMAIL_HOST itself, because PassBox is also tested without email.
 services:
   nginx:
@@ -21,6 +22,8 @@ services:
       EMAIL_PORT: 1025
       EMAIL_SECURITY: none
       EMAIL_FROM: PassBox <passbox@example.com>
+      AWS_CA_BUNDLE: /certificates/storage-ca.pem
+    volumes: [certificates:/certificates:ro]
 
   pebble:
     image: ghcr.io/letsencrypt/pebble:2.10.3
@@ -36,6 +39,72 @@ services:
     image: axllent/mailpit:v1.35
     ports: ["127.0.0.1::8025"]
     networks: [public]
+
+  # Under the addresses of the real ones, which is why PassBox does not have to know about the test.
+  # Like the real one, `b2` keeps the old versions of a file.
+  b2:
+    image: &storage versity/versitygw:v1.12.0
+    profiles: [storage]
+    command:
+      - --region=eu-central-003
+      - --cert=/certificates/own/s3.eu-central-003.backblazeb2.com/server.crt
+      - --key=/certificates/own/s3.eu-central-003.backblazeb2.com/server.key
+      - posix
+      - --versioning-dir=/versions
+      - /data
+    environment: &storage-environment
+      ROOT_ACCESS_KEY_ID: smoke-test
+      ROOT_SECRET_ACCESS_KEY: ${SMOKE_STORAGE_KEY:-}
+      VGW_PORT: ":443"
+      VGW_HEALTH: /health
+    healthcheck: &storage-check
+      test: [CMD, wget, --quiet, --no-check-certificate, --output-document=-, "https://localhost/health"]
+      start_period: 30s
+      start_interval: 1s
+    volumes: [certificates:/certificates:ro, b2:/data, b2-versions:/versions]
+    networks:
+      public:
+        aliases: [s3.eu-central-003.backblazeb2.com]
+    depends_on:
+      storage-certificates: { condition: service_completed_successfully }
+
+  r2:
+    image: *storage
+    profiles: [storage]
+    command:
+      - --region=auto
+      - --cert=/certificates/own/0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/server.crt
+      - --key=/certificates/own/0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/server.key
+      - posix
+      - /data
+    environment: *storage-environment
+    healthcheck: *storage-check
+    volumes: [certificates:/certificates:ro, r2:/data]
+    networks:
+      public:
+        aliases: [0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com]
+    depends_on:
+      storage-certificates: { condition: service_completed_successfully }
+
+  # The script that PassBox uses for its own certificate also makes the ones of the two. The
+  # address of r2 is too long for the name of a CA, which the script has to cope with.
+  storage-certificates:
+    extends: { file: docker-compose.yml, service: certificate }
+    profiles: [storage]
+    environment: { PASSBOX_TLS: own }
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        for host in s3.eu-central-003.backblazeb2.com 0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com; do
+          PASSBOX_HOST=$$host passbox-certificate
+        done
+        cat /var/lib/passbox/own/*/ca.crt > /var/lib/passbox/storage-ca.pem
+
+volumes:
+  b2:
+  b2-versions:
+  r2:
 
 networks:
   public:

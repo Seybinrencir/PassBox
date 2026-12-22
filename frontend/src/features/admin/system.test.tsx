@@ -16,7 +16,7 @@ const status: api.SystemStatus = {
   services: { database: true, redis: true, worker: true },
   disk: { free: 34.24e9, total: 80e9 },
   email: true,
-  last_backup: null,
+  backup: { set_up: false, last: null, late: false, problem: null },
 };
 
 beforeEach(() => {
@@ -64,8 +64,7 @@ it("shows the state of the server", async () => {
     "Last backup": "No backup",
     Email: "Set up",
   });
-  // Without backups, somebody has to make them.
-  expect(screen.getByText(/^PassBox does not make backups by itself yet\./)).toBeDefined();
+  expect(screen.getByText(/^PassBox makes no backups until they are set up\./)).toBeDefined();
   expect(screen.queryByText(/docker compose logs/)).toBeNull();
 });
 
@@ -92,12 +91,52 @@ it.each([
   expect(screen.queryByText(/^The disk is almost full/) !== null).toBe(warned);
 });
 
-it("shows when the last backup was made", async () => {
-  const last_backup = "2027-01-05T03:00:00Z";
-  vi.mocked(api.getSystemStatus).mockResolvedValue({ ...status, last_backup });
+const last = { made_at: "2027-01-05T03:00:00Z", size: 5_310_000, copied_to: "b2" as const };
+
+/** What the line about the backup says, and the text below it. */
+async function backupLine(backup: Partial<api.SystemStatus["backup"]>) {
+  vi.mocked(api.getSystemStatus).mockResolvedValue({
+    ...status,
+    backup: { set_up: true, last, late: false, problem: null, ...backup },
+  });
   await show();
-  expect(lines()["Last backup"]).toMatch(/^Jan 5, 2027/);
-  expect(screen.queryByText(/does not make backups/)).toBeNull();
+  const value = screen.getByText("Last backup").nextElementSibling;
+  return [value?.textContent, value?.nextElementSibling?.textContent];
+}
+
+it.each([
+  [{ set_up: false }, /^PassBox makes no backups until they are set up\./],
+  [{ late: true }, /^It is more than two days old\./],
+  [{ last: { ...last, copied_to: null } }, /^5\.3 MB, only on this server\. If the server is lost/],
+  [{}, /^5\.3 MB, on this server and at Backblaze B2\.$/],
+  [
+    { last: { ...last, size: 48_200, copied_to: "r2" as const } },
+    /^48\.2 kB, on this server and at Cloudflare R2\.$/,
+  ],
+])("shows when the last backup was made, and where it is (%o)", async (backup, help) => {
+  const [value, text] = await backupLine(backup);
+  expect(value).toMatch(/^Jan 5, 2027/);
+  expect(text).toMatch(help);
+});
+
+it("says that the first backup follows", async () => {
+  expect(await backupLine({ last: null })).toEqual([
+    "No backup",
+    "The first backup follows within an hour.",
+  ]);
+});
+
+it("says why the last attempt failed, in the words of the storage", async () => {
+  const detail = "An error occurred (InvalidAccessKeyId)";
+  const [value, text] = await backupLine({
+    // Also if there is an older one, or the attempt was the first.
+    late: true,
+    problem: { code: "storage_refused", detail, at: "2027-01-06T03:00:00Z" },
+  });
+  expect(value).toMatch(/^Jan 5, 2027/);
+  expect(text).toMatch(/^The attempt on Jan 6, 2027.* failed\. .*the storage refuses the key\./);
+  expect(text).toMatch(/PassBox tries again every hour\.An error occurred/);
+  expect(screen.getByText(detail)).toBeDefined();
 });
 
 it("says why the test email did not go out, in the words of the mail server", async () => {

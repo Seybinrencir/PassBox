@@ -1,4 +1,4 @@
-# PASSBOX_TLS=own: entrypoint.d/17-own-certificate.sh creates the certificate.
+# PASSBOX_TLS=own: certificate.sh has created the certificate.
 
 include /etc/nginx/snippets/tls.conf;
 

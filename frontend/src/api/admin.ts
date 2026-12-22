@@ -96,6 +96,18 @@ export async function changeSettings(
   return (await request("PATCH", "admin/settings/", changes)) as InstanceSettings;
 }
 
+/** Why a backup failed. With one of the last five, the one on the server is complete. */
+type BackupProblem =
+  | "public_key"
+  | "disk_full"
+  | "dump_failed"
+  | "interrupted"
+  | "storage_settings"
+  | "storage_unreachable"
+  | "storage_refused"
+  | "storage_bucket"
+  | "storage_failed";
+
 export interface SystemStatus {
   /** Whether each of them answers. */
   services: Record<"database" | "redis" | "worker", boolean>;
@@ -103,8 +115,16 @@ export interface SystemStatus {
   disk: { free: number; total: number };
   /** Whether there are email settings. Only a test email shows whether they are right. */
   email: boolean;
-  /** Null as long as there is no backup. */
-  last_backup: string | null;
+  backup: {
+    /** Backups are set up on the server, with scripts/backup.sh. */
+    set_up: boolean;
+    /** Null as long as there is none. `copied_to` is null if it is only on the server. */
+    last: { made_at: string; size: number; copied_to: "b2" | "r2" | null } | null;
+    /** Whether the last one is older than it should be. */
+    late: boolean;
+    /** What went wrong the last time, null if nothing did. `detail` comes from a program. */
+    problem: { code: BackupProblem; detail: string; at: string } | null;
+  };
 }
 
 export async function getSystemStatus(): Promise<SystemStatus> {

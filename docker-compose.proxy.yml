@@ -1,6 +1,10 @@
 # Used together with docker-compose.yml if another proxy on the same server provides HTTPS; the
 # COMPOSE_FILE line in .env combines the two.
 services:
+  certificate:
+    environment:
+      PASSBOX_TLS: proxy
+
   nginx:
     ports: !override
       - "127.0.0.1:${PASSBOX_PROXY_PORT:-8080}:8080"
