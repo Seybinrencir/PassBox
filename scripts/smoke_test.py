@@ -11,6 +11,9 @@ folder; it does not touch an existing PassBox installation.
 
 The browser tests (frontend/e2e) need npm ci and npx playwright install chromium in frontend/.
 They use Chromium; --browser firefox or --browser webkit picks another one and can be repeated.
+
+The part "scan" attacks PassBox with OWASP ZAP. It takes longer than the rest and only runs if it is
+asked for.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ import tempfile
 import textwrap
 import time
 import urllib.request
+import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -42,6 +46,11 @@ PROJECT = "passbox-smoke"
 IP = "10.213.77.10"
 DOMAIN = "passbox.test"
 PEBBLE_IMAGE = "ghcr.io/letsencrypt/pebble:2.10.3"
+ZAP_IMAGE = (
+    "ghcr.io/zaproxy/zaproxy:2.17.1"
+    "@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
+)
+DOM_XSS = 40026  # A rule of ZAP: scripts that get into a page through its address.
 FILES = ["docker-compose.yml", "docker-compose.test.yml"]
 HEALTH = "/api/v1/health/"
 AUTH = "/api/v1/auth/"
@@ -901,6 +910,220 @@ def vault_opens_after_the_restore(stack: Stack) -> str:
     return browser(stack, "backup.spec.ts", PASSBOX_BACKUP="after")
 
 
+def zap_finds_no_high_risk(stack: Stack) -> str:
+    """OWASP ZAP attacks every endpoint, also with open sessions, and finds nothing of high risk"""
+    requests, admin = requests_to_every_endpoint(stack)
+    before = len(stack.compose("logs", "nginx").stdout.splitlines())
+    alerts = attack_with_zap(stack, requests)
+    # Otherwise ZAP has only seen how PassBox refuses strangers.
+    assert stack.request("/api/v1/account/", headers=admin).status == 200, "the session ended"
+    log = stack.compose("logs", "--no-log-prefix", "nginx").stdout.splitlines()[before:]
+    errors = [line for line in log if re.search(r'" 5\d\d ', line)]
+    assert not errors, "PassBox stumbled over a request:\n" + "\n".join(errors[:20])
+    high = [alert for alert in alerts if alert["riskcode"] == "3"]
+    assert not high, json.dumps(high, indent=2)[:5000]
+    found = [f"{alert['riskdesc']}: {alert['name']} ({alert['count']})" for alert in alerts]
+    return "\n".join([f"{len(log):,} requests", *sorted(found)])
+
+
+def attack_with_zap(stack: Stack, requests: list[dict]) -> list[dict]:
+    site = "https://localhost"
+    pages = {"name": "pages", "urls": [site], "excludePaths": [f"{site}/(api|assets)/.*"]}
+    in_browsers = {"id": DOM_XSS, "threshold": "Medium"}
+    plan = {
+        "env": {
+            "contexts": [{"name": "everything", "urls": [site]}, pages],
+            "parameters": {"failOnError": True, "progressToStdout": True},
+        },
+        "jobs": [
+            {"type": "requestor", "requests": requests},
+            {"type": "passiveScan-wait"},
+            {
+                "type": "activeScan",
+                "parameters": {"context": "everything"},
+                "policyDefinition": {"rules": [in_browsers | {"threshold": "Off"}]},
+            },
+            # This rule opens a browser for every thread, and only pages can have what it looks for.
+            {
+                "type": "activeScan",
+                "parameters": {"context": "pages", "threadPerHost": 2},
+                "policyDefinition": {"defaultThreshold": "Off", "rules": [in_browsers]},
+            },
+            {"type": "passiveScan-wait"},
+            {
+                "type": "report",
+                "parameters": {
+                    "template": "traditional-json",
+                    "reportDir": "/zap/wrk",
+                    "reportFile": "report.json",
+                },
+            },
+        ],
+    }
+    folder = stack.workdir / "zap"
+    folder.mkdir()
+    # In the container, somebody else writes the report than the one who runs this.
+    folder.chmod(0o777)
+    # JSON is also YAML.
+    (folder / "plan.yaml").write_text(json.dumps(plan), encoding="utf-8")
+    # In the network of nginx, PassBox is at the address that it knows as its own.
+    nginx = stack.containers()["nginx"]["Name"]
+    scan = run(
+        *("docker", "run", "--rm", "--network", f"container:{nginx}"),
+        # ZAP takes what it gets, and the containers that it attacks need memory too.
+        *("--memory", "3g", "-v", f"{folder.as_posix()}:/zap/wrk", ZAP_IMAGE),
+        *("zap.sh", "-Xmx1g", "-cmd", "-silent", "-autorun", "/zap/wrk/plan.yaml"),
+        check=False,
+    )
+    assert scan.returncode == 0, scan.stdout[-3000:] + scan.stderr[-1000:]
+    report = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+    return [alert for site in report["site"] for alert in site["alerts"]]
+
+
+def requests_to_every_endpoint(stack: Stack) -> tuple[list[dict], dict[str, str]]:
+    """What ZAP starts from: a request that works, wherever the attack leaves its session open. Also
+    returns the headers of the admin."""
+
+    def random(length: int) -> str:
+        return base64.b64encode(secrets.token_bytes(length)).decode()
+
+    def headers(answer: Response) -> dict[str, str]:
+        cookies = [value.split(";")[0] for name, value in answer.headers if name == "set-cookie"]
+        [token] = [cookie.partition("=")[2] for cookie in cookies if "csrftoken" in cookie]
+        return {
+            "Cookie": "; ".join(cookies),
+            "X-CSRFToken": token,
+            "Origin": stack.url,
+            "Content-Type": "application/json",
+        }
+
+    def log_in(name: str) -> dict[str, str]:
+        answer = stack.post(f"{AUTH}login/", login_key | {"email": f"{name}@example.com"})
+        assert answer.status == 204, answer
+        return headers(answer)
+
+    kdf = {"algorithm": "argon2id", "memory_kib": 65536, "iterations": 3, "parallelism": 4}
+    master, recovery = (
+        {"kind": kind, "version": 1, "nonce": random(12), "wrapped_key": random(48)}
+        for kind in ("master", "recovery")
+    )
+    new_password = {"kdf_salt": random(16), "kdf_params": kdf}
+    login_key, recovery_key = {"auth_key": random(32)}, {"recovery_auth_key": random(32)}
+    keys = new_password | login_key | recovery_key | {"vault_keys": [master, recovery]}
+    vault_id, item_id, unknown_id = (str(uuid.uuid4()) for _ in range(3))
+    create = f"""
+import json
+from apps.accounts.models import Invite, User
+from apps.accounts.registration import create_account, hash_keys
+keys, vault_id = json.loads({json.dumps([keys, vault_id])!r})
+for name in ("admin", "user", "new", "other"):
+    invite = Invite.issue(name + "@example.com", is_admin=name == "admin")
+    vault = {{"vault_id": vault_id if name == "admin" else uuid4()}}
+    create_account(invite, hash_keys(keys | vault))
+open_invite = Invite.issue("guest@example.com")
+other = User.objects.get(email="other@example.com")
+print(json.dumps([str(other.pk), str(open_invite.public_id), open_invite.token]))
+"""
+    user_id, invite_id, token = json.loads(stack.python("from uuid import uuid4" + create))
+
+    stranger = headers(stack.request(f"{AUTH}csrf/"))
+    nobody = {"email": "nobody@example.com"}
+    code = {"code": "123456"}
+    item = {"version": 1, "nonce": random(12), "ciphertext": random(256 + 16)}
+    requests = [
+        (stranger, "GET", "health/", None, 200),
+        (stranger, "GET", "auth/csrf/", None, 200),
+        (stranger, "GET", "auth/registration/", None, 200),
+        (stranger, "POST", "auth/prelogin/", nobody, 200),
+        (stranger, "POST", "auth/invite/", {"invite": token}, 200),
+        (stranger, "POST", "auth/register/", keys | {"vault_id": unknown_id, "invite": token}, 202),
+        (stranger, "POST", "auth/verify-email/", code | {"verification": unknown_id}, 400),
+        (stranger, "POST", "auth/login/", nobody | login_key, 400),
+        (stranger, "POST", "auth/2fa/", code, 400),
+        (stranger, "POST", "auth/recovery/start/", nobody, 202),
+        (stranger, "POST", "auth/recovery/verify/", nobody | recovery_key | code, 400),
+        (stranger, "POST", "auth/recovery/complete/", keys, 400),
+    ]
+    # These would end the session of the admin or lock the account.
+    password = {"auth_key": random(32), "new_auth_key": random(32), "vault_key": master}
+    requests += [
+        (log_in("user"), "POST", "auth/logout/", None, 204),
+        (log_in("user"), "POST", "account/password/", new_password | password, 400),
+    ]
+    # ZAP sends many requests at once. If one of them turned 2FA off, the answers about a code would
+    # change, and ZAP would believe that its attack has worked.
+    new = log_in("new")
+    requests += [
+        (new, "POST", "account/2fa/", login_key, 200),
+        (new, "POST", "account/2fa/confirm/", code, 400),
+    ]
+    admin = log_in("admin")
+    items = f"vaults/{vault_id}/items/"
+    as_admin = [
+        ("GET", "account/", None, 200),
+        ("POST", "account/recovery-key/", login_key | recovery_key | {"vault_key": recovery}, 204),
+        ("POST", "account/2fa/disable/", login_key, 204),
+        ("GET", "account/sessions/", None, 200),
+        ("DELETE", "account/sessions/", None, 204),
+        ("DELETE", f"account/sessions/{unknown_id}/", None, 404),
+        ("GET", f"account/audit/?before={unknown_id}", None, 404),
+        ("GET", "vaults/", None, 200),
+        ("GET", f"{items}?after={unknown_id}", None, 200),
+        ("POST", items, item | {"id": item_id, "revision": 1}, 201),
+        ("PUT", f"{items}{item_id}/", item | {"revision": 2}, 204),
+        ("DELETE", f"{items}{item_id}/?revision=1", None, 409),
+        ("GET", f"admin/users/?after={unknown_id}", None, 200),
+        ("PATCH", f"admin/users/{user_id}/", {"is_active": True, "is_admin": False}, 200),
+        ("DELETE", f"admin/users/{user_id}/2fa/", None, 204),
+        ("DELETE", f"admin/users/{user_id}/", None, 204),
+        ("GET", "admin/invites/", None, 200),
+        ("POST", "admin/invites/", nobody, 201),
+        ("DELETE", f"admin/invites/{invite_id}/", None, 204),
+        ("GET", "admin/settings/", None, 200),
+        ("PATCH", "admin/settings/", {"registration_mode": "public", "require_2fa": False}, 200),
+        ("GET", "admin/health/", None, 200),
+        ("POST", "admin/test-email/", None, 204),
+    ]
+    requests += [(admin, *request) for request in as_admin]
+    no_endpoint_is_missing(stack, [path.partition("?")[0] for _, _, path, _, _ in requests])
+
+    page = stack.request("/").body.decode()
+    files = re.findall(r'(?:src|href)="(/[^"]+)"', page)
+    # The pages that open without a session.
+    files += ["/", "/register", "/recover", "/status"]
+    return [
+        {"url": f"https://localhost{file}", "method": "GET", "responseCode": 200} for file in files
+    ] + [
+        {
+            "url": f"https://localhost/api/v1/{path}",
+            "method": method,
+            "headers": [f"{name}: {value}" for name, value in who.items()],
+            "data": json.dumps(data) if data else "",
+            "responseCode": status,
+        }
+        for who, method, path, data, status in requests
+    ], admin
+
+
+def no_endpoint_is_missing(stack: Stack, paths: list[str]) -> None:
+    code = f"""
+from django.urls import URLPattern, get_resolver, resolve
+
+def routes(patterns, prefix=""):
+    for pattern in patterns:
+        route = prefix + str(pattern.pattern)
+        if isinstance(pattern, URLPattern):
+            yield route
+        else:
+            yield from routes(pattern.url_patterns, route)
+
+attacked = {{resolve("/api/v1/" + path).route for path in {paths!r}}}
+print(*sorted(set(routes(get_resolver().url_patterns)) - attacked))
+"""
+    missing = stack.python(code).strip()
+    assert not missing, f"the scan does not know {missing}"
+
+
 def lifetime(certificate: dict) -> float:
     start, end = (ssl.cert_time_to_seconds(certificate[key]) for key in ("notBefore", "notAfter"))
     return end - start
@@ -1006,6 +1229,7 @@ PARTS: dict[str, list[Stage]] = {
             [all_services_are_healthy, vault_opens_after_the_restore],
         ),
     ],
+    "scan": [("localhost, scanned by OWASP ZAP", install_at_localhost, [zap_finds_no_high_risk])],
 }
 
 
