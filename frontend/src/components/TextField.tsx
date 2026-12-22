@@ -92,6 +92,36 @@ export function CheckboxField({
   );
 }
 
+/** A choice with a hint that says what it means. */
+export function ChoiceField({
+  label,
+  hint,
+  ...input
+}: Labelled & { type: "checkbox" | "radio" } & Omit<
+    ComponentProps<"input">,
+    "type" | "id" | "className"
+  >) {
+  const id = useId();
+  return (
+    <div className="flex gap-3">
+      <input
+        id={id}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        className="mt-0.5 size-5 shrink-0 accent-accent"
+        {...input}
+      />
+      <div>
+        <label htmlFor={id}>{label}</label>
+        {hint && (
+          <p id={`${id}-hint`} className="text-sm text-muted">
+            {hint}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function PasswordField(props: Omit<ComponentProps<typeof TextField>, "type">) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);

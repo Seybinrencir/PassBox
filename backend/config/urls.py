@@ -2,6 +2,10 @@ from django.urls import include, path
 
 from apps.accounts import views as accounts
 from apps.audit.views import history
+from apps.instance import invites as admin_invites
+from apps.instance import settings as admin_settings
+from apps.instance import system
+from apps.instance import users as admin_users
 from apps.instance.views import health
 from apps.security import views as security
 from apps.vault import views as vault
@@ -10,6 +14,7 @@ from apps.vault import views as vault
 api = [
     path("health/", health),
     path("auth/csrf/", accounts.csrf),
+    path("auth/registration/", accounts.registration),
     path("auth/prelogin/", accounts.prelogin),
     path("auth/invite/", accounts.invite),
     path("auth/register/", accounts.register),
@@ -32,7 +37,14 @@ api = [
     path("vaults/", vault.vaults),
     path("vaults/<uuid:vault_id>/items/", vault.ItemsView.as_view()),
     path("vaults/<uuid:vault_id>/items/<uuid:item_id>/", vault.ItemView.as_view()),
-    path("admin/invites/", accounts.admin_invites),
+    path("admin/users/", admin_users.users),
+    path("admin/users/<uuid:user_id>/", admin_users.UserView.as_view()),
+    path("admin/users/<uuid:user_id>/2fa/", admin_users.UserTwoFactorView.as_view()),
+    path("admin/invites/", admin_invites.InvitesView.as_view()),
+    path("admin/invites/<uuid:invite_id>/", admin_invites.InviteView.as_view()),
+    path("admin/settings/", admin_settings.SettingsView.as_view()),
+    path("admin/health/", system.system_status),
+    path("admin/test-email/", system.try_email),
 ]
 
 urlpatterns = [path("api/v1/", include(api))]

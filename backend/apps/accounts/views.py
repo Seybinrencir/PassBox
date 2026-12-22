@@ -3,22 +3,24 @@ import re
 
 from django.conf import settings
 from django.contrib import auth
+from django.db import transaction
 from django.db.models import F
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.instance.models import InstanceSettings
 from apps.security.login import start_pending_login
 from apps.security.sessions import open_session
 from apps.security.totp import backup_codes_left, confirmed_device
 from config.api import ApiError, validated
 
 from .models import Invite, PendingRegistration, User
-from .registration import create_account, hash_keys
+from .registration import check_mode, create_account, hash_keys, limit_public_registrations
 from .serializers import (
     EmailSerializer,
     InviteTokenSerializer,
@@ -46,6 +48,13 @@ def csrf(request: Request) -> Response:
     return Response({"token": get_token(request._request)})
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def registration(_request: Request) -> Response:
+    """The login page says how to get an account."""
+    return Response({"mode": InstanceSettings.current().effective_registration_mode})
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def prelogin(request: Request) -> Response:
@@ -67,6 +76,7 @@ def invite(request: Request) -> Response:
     found = Invite.objects.for_token(token).first()
     if found is None:
         raise ApiError("invite_invalid")
+    check_mode(found)
     return Response({"email": found.email})
 
 
@@ -74,9 +84,13 @@ def invite(request: Request) -> Response:
 @permission_classes([AllowAny])
 def register(request: Request) -> Response:
     data = validated(RegistrationSerializer, request)
-    found = Invite.objects.for_token(data["invite"]).first()
-    if found is None:
-        raise ApiError("invite_invalid")
+    email = data.get("email", "")
+    found = None
+    if not email:
+        found = Invite.objects.for_token(data["invite"]).first()
+        if found is None:
+            raise ApiError("invite_invalid")
+    check_mode(found)
     if not settings.EMAIL_HOST:
         create_account(found, hash_keys(data), request=request)
         return Response({"verification": None}, status=201)
@@ -84,11 +98,17 @@ def register(request: Request) -> Response:
     # From here on nothing may depend on whether the address is registered, not even the time it
     # takes. That is why only the worker looks it up.
     now = timezone.now()
-    open_registrations = found.registrations.filter(expires_at__gt=now).count()
-    if open_registrations >= PendingRegistration.MAX_PER_INVITE:
+    if found is None:
+        limit_public_registrations(request, email)
+    elif (
+        found.registrations.filter(expires_at__gt=now).count() >= PendingRegistration.MAX_PER_INVITE
+    ):
         raise ApiError("too_many_requests", 429)
-    pending = found.registrations.create(
-        data=hash_keys(data), expires_at=now + PendingRegistration.LIFETIME
+    pending = PendingRegistration.objects.create(
+        invite=found,
+        email=email,
+        data=hash_keys(data),
+        expires_at=now + PendingRegistration.LIFETIME,
     )
     send_registration_email.delay(str(pending.id))
     return Response({"verification": pending.id}, status=202)
@@ -106,13 +126,23 @@ def verify_email(request: Request) -> Response:
         expires_at__gt=now,
         attempts__lt=PendingRegistration.MAX_ATTEMPTS,
     ).update(attempts=F("attempts") + 1)
-    pending = PendingRegistration.objects.select_related("invite").filter(pk=data["verification"])
-    registration = pending.first() if counted else None
-    if registration is None:
+    waiting = PendingRegistration.objects.select_related("invite").filter(pk=data["verification"])
+    pending = waiting.first() if counted else None
+    if pending is None:
         raise ApiError("code_expired")
-    if not constant_time_compare(re.sub(r"[\s-]", "", data["code"]), registration.code):
+    if not constant_time_compare(re.sub(r"[\s-]", "", data["code"]), pending.code):
         raise ApiError("code_invalid")
-    create_account(registration.invite, registration.data, email_verified_at=now, request=request)
+    with transaction.atomic():
+        create_account(
+            pending.invite,
+            pending.data,
+            email=pending.email,
+            email_verified_at=now,
+            request=request,
+        )
+        # Used up, but it goes on counting for its address. If it disappeared, a place that becomes
+        # free too early would tell a stranger that the address has just got an account.
+        waiting.update(attempts=PendingRegistration.MAX_ATTEMPTS, data={})
     return Response(status=204)
 
 
@@ -134,13 +164,16 @@ def login(request: Request) -> Response:
 
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def logout(request: Request) -> Response:
     auth.logout(request._request)
     return Response(status=204)
 
 
 @api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def account(request: Request) -> Response:
+    """Open to users who still miss a mandatory 2FA: here the interface sees that they do."""
     user = request.user
     two_factor = None
     if confirmed_device(user):
@@ -150,18 +183,7 @@ def account(request: Request) -> Response:
             "email": user.email,
             "is_admin": user.is_staff,
             "two_factor": two_factor,
+            "two_factor_required": InstanceSettings.current().require_2fa,
             **KdfSettingsSerializer(user).data,
         }
-    )
-
-
-@api_view(["POST"])
-@permission_classes([IsAdminUser])
-def admin_invites(request: Request) -> Response:
-    email = validated(EmailSerializer, request)["email"]
-    if User.objects.filter(email=email).exists():
-        raise ApiError("already_registered")
-    created, link = Invite.issue(email, created_by=request.user)
-    return Response(
-        {"email": created.email, "link": link, "expires_at": created.expires_at}, status=201
     )

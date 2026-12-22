@@ -16,15 +16,21 @@ export class ApiError extends Error {
 }
 
 const timeout = 20_000;
-const sessionEndListeners = new Set<() => void>();
+/**
+ * Refusals that concern the whole page and not only the request that got them: the server does not
+ * know the session any more, or 2FA has become mandatory and the user does not have it yet.
+ */
+type Refusal = "not_authenticated" | "two_factor_required";
+const refusalListeners = new Map<string, Set<() => void>>();
 // Shared, because two answers at the same time would set two different tokens.
 let tokenRequest: Promise<string> | null = null;
 
-/** Calls the listener when the server does not know the session any more. Returns how to stop. */
-export function onSessionEnd(listener: () => void): () => void {
-  sessionEndListeners.add(listener);
+/** Calls the listener whenever the server refuses a request with this code. Returns how to stop. */
+export function onRefusal(code: Refusal, listener: () => void): () => void {
+  const listeners = refusalListeners.get(code) ?? new Set();
+  refusalListeners.set(code, listeners.add(listener));
   return () => {
-    sessionEndListeners.delete(listener);
+    listeners.delete(listener);
   };
 }
 
@@ -34,7 +40,7 @@ interface Answer {
 }
 
 export async function request(
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body: object = {},
 ): Promise<unknown> {
@@ -77,7 +83,7 @@ async function send(
 function result(answer: Answer): unknown {
   if (answer.status >= 200 && answer.status < 300) return answer.body;
   const code = errorCode(answer);
-  if (code === "not_authenticated") for (const listener of sessionEndListeners) listener();
+  for (const listener of refusalListeners.get(code) ?? []) listener();
   throw new ApiError(code, answer.status, answer.body);
 }
 

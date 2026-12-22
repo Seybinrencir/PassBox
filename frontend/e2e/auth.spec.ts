@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   expectLockedVault,
   expectOpenVault,
+  invite,
   logIn,
   password,
   prepareRegistration,
@@ -152,16 +153,13 @@ test("an admin invites someone, who does not become an admin", async ({ browser,
   const email = newEmail("admin");
   await register(page, createAdminInvite(email), email);
   const guest = newEmail("guest");
-  await page.getByRole("link", { name: "Invite someone" }).click();
-  await page.getByLabel("Email").fill(guest);
-  await page.getByRole("button", { name: "Create link" }).click();
-  const link = await page.getByText(/\/register#\w+$/).innerText();
+  const link = await invite(page, guest);
 
   const guestContext = await browser.newContext();
   const guestPage = await guestContext.newPage();
   await register(guestPage, link, guest);
   await expect(guestPage.getByText(guest)).toBeVisible();
-  await expect(guestPage.getByRole("link", { name: "Invite someone" })).toHaveCount(0);
+  await expect(guestPage.getByRole("link", { name: "Admin" })).toHaveCount(0);
   await guestContext.close();
 
   await page.getByRole("button", { name: "Create link" }).click();

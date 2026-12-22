@@ -8,7 +8,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -25,7 +25,7 @@ from .devices import describe
 from .keys import replace_recovery_key, replace_vault_key
 from .lockout import lockout_response
 from .login import MAX_FAILURES, end_pending_login, pending_login
-from .models import BackupCode, TotpDevice, UserSession
+from .models import TotpDevice, UserSession
 from .recovery import (
     begin_recovery,
     check_email_code,
@@ -46,6 +46,7 @@ from .totp import (
     confirmed_device,
     new_backup_codes,
     start_setup,
+    turn_off,
     use_second_factor,
     use_totp_code,
 )
@@ -140,7 +141,9 @@ def recovery_verify(request: Request) -> Response:
         if used == "backup":
             record(request, user, Event.BACKUP_CODE_USED)
     if email_code is not None:
-        email_code.delete()
+        # Used up, but it goes on counting for its address until it expires. If it disappeared, a
+        # place that becomes free too early would tell a stranger that the address has an account.
+        EmailCode.objects.filter(pk=email_code.pk).update(attempts=EmailCode.MAX_ATTEMPTS)
     begin_recovery(original, kit)
     copy = VaultKey.objects.get(vault__owner=user, kind=VaultKey.Kind.RECOVERY)
     return Response(
@@ -209,6 +212,7 @@ def change_password(request: Request) -> Response:
 
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def start_two_factor(request: Request) -> Response:
     """Needs the Master Password: an open session alone must not be enough to tie the account to
     someone else's authenticator app."""
@@ -222,6 +226,7 @@ def start_two_factor(request: Request) -> Response:
 
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def confirm_two_factor(request: Request) -> Response:
     """2FA is on once a code of the app is right, so a mistyped secret cannot lock the user out."""
     code = validated(CodeSerializer, request)["code"]
@@ -248,10 +253,7 @@ def disable_two_factor(request: Request) -> Response:
     user = request.user
     with transaction.atomic():
         lock_and_confirm(request, data["auth_key"])
-        was_on = confirmed_device(user) is not None
-        TotpDevice.objects.filter(user=user).delete()
-        BackupCode.objects.filter(user=user).delete()
-        if was_on:
+        if turn_off(user):
             record(request, user, Event.TWO_FACTOR_DISABLED)
     return Response(status=204)
 

@@ -19,7 +19,7 @@ from apps.security.totp import (
     use_totp_code,
 )
 
-from .conftest import Browser, create_user, random_base64
+from .conftest import Browser, choose, create_user, random_base64
 
 pytestmark = pytest.mark.django_db
 EMAIL = "ayse@example.com"
@@ -219,3 +219,53 @@ def test_web_does_not_start_without_a_valid_key(key):
     assert error.id == "passbox.E001"
     with override_settings(TOTP_KEY="ab" * 32):
         assert totp_key_is_set(None) == []
+
+
+class TestMandatory:
+    """What test_isolation.py checks for every endpoint, here for a user who does as asked."""
+
+    REFUSED = (403, {"code": "two_factor_required"})
+
+    def vault(self, browser: Browser) -> tuple[int, dict | list]:
+        response = browser.get("vaults/")
+        return response.status_code, response.json()
+
+    def test_an_open_session_gets_the_vault_back_after_the_setup(self, browser):
+        opened = self.vault(browser)
+        assert opened[0] == 200
+        assert browser.get("account/").json()["two_factor_required"] is False
+        choose(require_2fa=True)
+        assert self.vault(browser) == self.REFUSED
+        account = browser.get("account/").json()
+        assert (account["two_factor"], account["two_factor_required"]) == (None, True)
+
+        secret = start(browser)
+        # Only a confirmed setup counts.
+        assert self.vault(browser) == self.REFUSED
+        code = pyotp.TOTP(secret).now()
+        assert browser.post("account/2fa/confirm/", {"code": code}).status_code == 200
+        assert self.vault(browser) == opened
+
+    def test_a_login_with_the_password_alone_gets_no_vault_either(self, browser):
+        choose(require_2fa=True)
+        elsewhere = Browser()
+        assert elsewhere.login(EMAIL, KEY).status_code == 204
+        assert self.vault(elsewhere) == self.REFUSED
+        # The setup in one session is enough for all of them.
+        turn_on(browser)
+        assert self.vault(elsewhere)[0] == 200
+
+    def test_turning_it_off_closes_the_vault_until_the_next_setup(self, browser):
+        turn_on(browser)
+        choose(require_2fa=True)
+        assert self.vault(browser)[0] == 200
+        assert browser.post("account/2fa/disable/", {"auth_key": KEY}).status_code == 204
+        assert self.vault(browser) == self.REFUSED
+        turn_on(browser)
+        assert self.vault(browser)[0] == 200
+
+    def test_the_vault_opens_again_once_it_is_not_mandatory(self, browser):
+        choose(require_2fa=True)
+        assert self.vault(browser) == self.REFUSED
+        choose(require_2fa=False)
+        assert self.vault(browser)[0] == 200

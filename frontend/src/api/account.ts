@@ -7,6 +7,8 @@ export interface Account extends KdfSettings {
   is_admin: boolean;
   /** Null while two-step verification is off. */
   two_factor: { backup_codes_left: number } | null;
+  /** Whether the admin has made it mandatory for everyone. */
+  two_factor_required: boolean;
 }
 
 /** Everything that the server gets to know about a new account. */
@@ -36,10 +38,15 @@ export interface Vault {
   key: VaultKeyCopy;
 }
 
-export interface Invite {
-  email: string;
-  link: string;
-  expires_at: string;
+/** Who can register: only invited people, everyone, or nobody. */
+export type RegistrationMode = "invite" | "public" | "closed";
+
+/** The invite, or the address that the user typed in public mode. */
+export type Registrant = { invite: string } | { email: string };
+
+export async function getRegistrationMode(): Promise<RegistrationMode> {
+  const answer = (await request("GET", "auth/registration/")) as { mode: RegistrationMode };
+  return answer.mode;
 }
 
 export async function getInvitedEmail(invite: string): Promise<string> {
@@ -48,8 +55,8 @@ export async function getInvitedEmail(invite: string): Promise<string> {
 }
 
 /** Returns null if the account is ready, otherwise the ID that belongs to the emailed code. */
-export async function register(invite: string, account: NewAccount): Promise<string | null> {
-  const answer = (await request("POST", "auth/register/", { invite, ...account })) as {
+export async function register(who: Registrant, account: NewAccount): Promise<string | null> {
+  const answer = (await request("POST", "auth/register/", { ...who, ...account })) as {
     verification: string | null;
   };
   return answer.verification;
@@ -105,8 +112,4 @@ export async function getVault(): Promise<Vault> {
   const [vault] = (await request("GET", "vaults/")) as Vault[];
   if (!vault) throw new ApiError("unexpected");
   return vault;
-}
-
-export async function createInvite(email: string): Promise<Invite> {
-  return (await request("POST", "admin/invites/", { email })) as Invite;
 }

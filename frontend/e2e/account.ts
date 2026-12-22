@@ -8,6 +8,11 @@ export const wrongPassword = "Yanlış parola, beş harf";
 
 export async function prepareRegistration(page: Page, link: string): Promise<string> {
   await page.goto(link);
+  return chooseKeys(page);
+}
+
+/** The Master Password and the Recovery Key of a new account, which the last click sends. */
+export async function chooseKeys(page: Page): Promise<string> {
   await page.getByLabel("Master Password", { exact: true }).fill(password);
   await page.getByLabel("Repeat the Master Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Continue" }).click();
@@ -17,13 +22,19 @@ export async function prepareRegistration(page: Page, link: string): Promise<str
   return recoveryKey;
 }
 
-/** Ends on the open vault and returns the Recovery Key. */
-export async function register(page: Page, link: string, email: string): Promise<string> {
+/** Creates the account and returns the Recovery Key. */
+export async function createAccount(page: Page, link: string, email: string): Promise<string> {
   const recoveryKey = await prepareRegistration(page, link);
   if (sendsEmail) {
     await page.getByLabel("Verification code").fill(await readCode(email));
     await page.getByRole("button", { name: "Verify" }).click();
   }
+  return recoveryKey;
+}
+
+/** Ends on the open vault and returns the Recovery Key. */
+export async function register(page: Page, link: string, email: string): Promise<string> {
+  const recoveryKey = await createAccount(page, link, email);
   await expectOpenVault(page);
   return recoveryKey;
 }
@@ -54,10 +65,26 @@ export async function openSecurity(page: Page, link: string): Promise<void> {
   await page.getByRole("link", { name: link }).click();
 }
 
-/** On the page that turns 2FA on: what the user and their authenticator app do. */
-export async function turnOnTwoFactor(
-  page: Page,
-): Promise<{ secret: string; backupCodes: string[] }> {
+export async function openAdmin(page: Page, link: string): Promise<void> {
+  await page.getByRole("link", { name: "Admin", exact: true }).click();
+  await page.getByRole("link", { name: link }).click();
+}
+
+/** Creates an invite in the app and returns its link. */
+export async function invite(page: Page, email: string): Promise<string> {
+  await openAdmin(page, "Manage invites");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Create link" }).click();
+  return page.getByText(/\/register#\w+$/).innerText();
+}
+
+interface TwoFactor {
+  secret: string;
+  backupCodes: string[];
+}
+
+/** On the page that sets 2FA up: what the user and their authenticator app do. */
+export async function setUpTwoFactor(page: Page): Promise<TwoFactor> {
   await page.getByLabel("Master Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
@@ -78,6 +105,12 @@ export async function turnOnTwoFactor(
   }
   await page.getByLabel("I have saved my backup codes").check();
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("status")).toHaveText(/^Two-step verification is on\./);
   return { secret, backupCodes };
+}
+
+/** The same in the security settings, where the page says at the end that 2FA is on. */
+export async function turnOnTwoFactor(page: Page): Promise<TwoFactor> {
+  const twoFactor = await setUpTwoFactor(page);
+  await expect(page.getByRole("status")).toHaveText(/^Two-step verification is on\./);
+  return twoFactor;
 }

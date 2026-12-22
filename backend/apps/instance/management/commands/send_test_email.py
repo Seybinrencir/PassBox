@@ -19,12 +19,11 @@ class Command(BaseCommand):
             raise CommandError(f"Not a valid email address: {recipient}") from None
         result = send_test_email.delay(recipient)
         try:
-            result.get(timeout=45)
+            problem = result.get(timeout=45)
         except ResultTimeoutError:
             raise CommandError(
                 "worker did not answer in 45 seconds. Its log: docker compose logs worker"
             ) from None
-        except Exception as error:
-            # The type and the text of the SMTP error are enough to find the wrong setting.
-            raise CommandError(f"Could not be sent: {type(error).__name__}: {error}") from None
+        if problem:
+            raise CommandError(f"Could not be sent: {problem['detail']}")
         self.stdout.write(f"Sent: {recipient}")

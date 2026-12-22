@@ -4,7 +4,9 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 6 (Admin panel) has not started.** It starts when the project owner approves it.
+**Phase 7 (Release) has not started.** It starts when the project owner approves it.
+
+Phase 6 (Admin panel) was completed on 2026-12-22. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An update from Phase 5 was tried out with a real installation: open sessions, accounts and invite links go on working.
 
 Phase 5 (Account security) was completed on 2026-12-21. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An installation that is updated needs `sh scripts/setup.sh` once more, which creates `secrets/totp_key`.
 
@@ -25,7 +27,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 3. Account and session | A user registers with an invite, logs in and unlocks their vault | Done (2026-12-20) |
 | 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
 | 5. Account security | 2FA, password change, recovery and session management work | Done (2026-12-21) |
-| 6. Admin panel | The admin manages users, invites and the system status | Not started |
+| 6. Admin panel | The admin manages users, invites and the system status | Done (2026-12-22) |
 | 7. Release | Backups, hardening, documents and security tests are complete | Not started |
 
 The encryption engine comes before the account system, because registration and login also use the keys derived from the Master Password.
@@ -135,7 +137,7 @@ PassBox/
 ├── frontend/
 │   ├── src/crypto/             the only place that calls Web Crypto
 │   ├── src/features/           auth, vault, security, admin, status
-│   ├── src/components/         form parts that several screens use
+│   ├── src/components/         parts that several screens use
 │   ├── src/i18n/               tr.json, en.json
 │   ├── src/api/
 │   └── e2e/
@@ -167,17 +169,29 @@ Two separate keys are derived from the same password: one goes to the server for
 
 The Argon2id settings are the option that RFC 9106 recommends for environments with limited memory. Web Crypto has no Argon2id; it runs through hash-wasm in a Web Worker.
 
+### Who can register
+
+The admin chooses one of three modes:
+
+| Mode | Who can register |
+| --- | --- |
+| Invite only (default) | The address that an invite was created for |
+| Public | Also everyone who confirms their address with the code sent to it. Without email it works like invite only, so it can be selected only if email is set up |
+| Closed | Nobody. No invites can be created, and the open ones do not work until the mode changes again |
+
+An invite from the `create_admin_invite` command works in every mode, so the person who runs the server can always create an admin. Everyone can ask the server for the mode, because the login page says how to get an account.
+
 ### Registration
 
-1. The user opens the invite link. The server says which address the invite belongs to, or that it is no longer valid, so nobody prepares an account for nothing. The user then chooses a Master Password.
+1. The user opens the invite link. The server says which address the invite belongs to, or that it is no longer valid, so nobody prepares an account for nothing. In public mode, the user can open the registration page without a link and types their address there. The user then chooses a Master Password.
 2. The browser creates the vault ID, the salt, the VEK and the Recovery Key, and derives the other keys. The vault ID is created by the browser because the VEK copies are bound to it.
 3. The Recovery Key is shown on the screen once. The user cannot continue without confirming that they saved it.
 4. The login key, the recovery verification key, the salt, the KDF settings and the two encrypted copies of the VEK go to the server.
 5. Without email, the account is created at once. If email is set up, the data waits as a pending registration, and the account is created when the code sent to the address is entered. Until then the invite stays valid, and neither login nor `prelogin` shows a trace of the attempt.
 
-An attempt with an email that is already registered gets the same response. The request does not even look the address up; the worker does, and only the email it sends to that address says so. If email is not set up, registration works only by invite.
+An attempt with an email that is already registered gets the same response. The request does not even look the address up; the worker does, and only the email it sends to that address says so. If email is not set up, registration works only by invite. In public mode, at most 3 registrations of the same address can wait for their code, and one client address can start 30 in an hour, so that PassBox cannot be used to flood mailboxes. A completed registration goes on counting until its code would have expired: a place that becomes free earlier would tell a stranger that the address has just got an account.
 
-An invite cannot be created for a registered address. A new invite replaces the open one of the same address, and registering ends the rest.
+An invite cannot be created for a registered address. A new invite replaces the open one of the same address, and registering ends the rest. The link of an invite is shown once, and if email is set up it is also sent to the address. Its token is derived from the random ID of the invite with `SECRET_KEY`, so the worker can write it into the email although it is neither stored nor given to a task.
 
 ### Login and unlocking
 
@@ -194,6 +208,10 @@ An invite cannot be created for a registered address. A new invite replaces the 
 3. The backup codes do not depend on `secrets/totp_key`: if the key is lost, the user logs in with a backup code and sets 2FA up again.
 4. `web` does not start without a valid `secrets/totp_key`. `worker` and `beat` do not get the key.
 
+The admin can make 2FA mandatory. The session of a user without 2FA then gets only what the setup needs, not even the encrypted VEK: the interface asks them to set 2FA up, and opens the vault after that. This holds for sessions that are already open as well. The admin has to turn on their own 2FA first. Users can still turn 2FA off, for example to move to a new phone, but then have to set it up again before the vault opens.
+
+Since the browser has no VEK to check the Master Password with during that setup, only the server checks it. The browser keeps the KEK until the backup codes are saved, so that the vault opens right after that, and drops it together with what the setup shows after 15 minutes without activity. Recovery is the one exception: it gives out the recovery copy of the VEK also without 2FA, because the user needs a new Master Password before they can set 2FA up. The session that it opens is limited like any other.
+
 ### Confirming with the Master Password
 
 Turning 2FA on or off and renewing the Recovery Key need the Master Password again, besides the open session. The browser first checks it by opening the VEK, then sends the login key derived from it; the server verifies it like a login, so wrong ones count toward the lockout. A session left open on an unlocked device is then not enough to lock the owner out with someone else's authenticator, to turn 2FA off or to get a Recovery Key of one's own.
@@ -206,17 +224,26 @@ Turning 2FA on or off and renewing the Recovery Key need the Master Password aga
 
 ### Recovery
 
-1. The user enters their email and the Recovery Key. If email is set up, the code sent to their address is asked for as well, and if 2FA is on, its code too. The request that sends the code answers the same for every address; only the worker looks the address up, and it sends a code only to a registered one. A code is valid for 15 minutes and 5 attempts, and an address has at most 3 at a time.
+1. The user enters their email and the Recovery Key. If email is set up, the code sent to their address is asked for as well, and if 2FA is on, its code too. The request that sends the code answers the same for every address; only the worker looks the address up, and it sends a code only to a registered one. A code is valid for 15 minutes and 5 attempts, and an address has at most 3 at a time. A used code goes on counting until it would have expired, because only an address with an account can use one.
 2. The server checks the emailed code, the verification key and the 2FA code, and gives out the recovery copy of the VEK only when all of them are right. Wrong Recovery Keys and wrong 2FA codes count toward the lockout of the login. Whoever was logged in in that browser is logged out.
 3. Within 15 minutes, the user chooses a new Master Password and gets a new Recovery Key; nothing changes on the server until they confirm that they saved it. Then the old ones become invalid, 2FA stays as it was, all sessions are closed, and the browser that completed the recovery is logged in with the new password.
 
 The admin can reset the 2FA of a user who has lost both the 2FA device and the backup codes. This is written to the user's security history, and the user is also notified if email is set up. The admin cannot open the vault this way; login still needs the Master Password.
 
+### What the admin can do
+
+- The admin sees the address of every user, when they registered and last logged in, whether 2FA is on, and the number of their items. Folders are counted too, because the server cannot tell them apart. No answer to the admin contains encrypted data, a wrapped key or a KDF setting.
+- The admin can disable an account, which closes its sessions and keeps its data, or delete it, which deletes the vault for good. The admin can also give and take away admin rights.
+- There is always at least one active admin: the last one cannot be disabled, deleted or lose the admin rights, whoever tries it.
+- Admins cannot reset their own 2FA here, because an open session would then be enough to turn it off without the Master Password.
+- What an admin does is written to their own security history, together with the account that it was done to. The history of that user shows it too, without the address and the browser of the admin.
+- The admin sees whether PostgreSQL, Redis and `worker` answer, how much space is left on the disk, and when the last backup was made. A test email goes only to the admin's own address. If it cannot be sent, the panel names the settings that are probably wrong and shows what the mail server answered.
+
 ### Sessions and security history
 
 Every login adds a session to the user's list, with the browser, the operating system, the IP address and the time it was last used. The user can close any of them, or all the others at once. A session that is not on the list is not accepted.
 
-The security history keeps logins and changes to the account for 180 days, without content. A login counts as a new device if no earlier event of the account came from the same browser and operating system family; the version number is ignored. If email is set up, the user also gets an email about a new device, a password change, a recovery and 2FA being turned off.
+The security history keeps logins and changes to the account for 180 days, without content. A login counts as a new device if no earlier event of the account came from the same browser and operating system family; the version number is ignored. If email is set up, the user also gets an email about a new device, a password change, a recovery and 2FA being turned off, also when an admin reset it.
 
 ### Limits of the model
 
@@ -231,6 +258,8 @@ The security history keeps logins and changes to the account for 180 days, witho
 - If email is not set up and 2FA is off, anyone who gets hold of the Recovery Key can take over the account with that alone, and the user is not notified.
 - If the Master Password and the Recovery Key are both lost, the vault can never be opened again.
 - If `secrets/totp_key` is lost, the codes of the authenticator apps stop working; users need a backup code, or the admin resets their 2FA.
+- After a 2FA reset, and as long as a user has not set up a mandatory 2FA, the Master Password alone is enough to log in and to set 2FA up.
+- In public mode, everyone with a mailbox can store 5,000 items of 64 KB, about 300 MB. A few hundred accounts are enough to fill the disk of a small server. The system status warns when less than a tenth of it is free.
 - The browser and the operating system come from the User-Agent header, which anyone can change. The new device alert does not catch someone who imitates the owner's browser.
 - PassBox clears a copied secret from the clipboard only while its page is open. Firefox and Safari let a page write to the clipboard only right after a click or a key press, so there the secret is cleared at the first one after the 30 seconds. The clipboard history of the system, such as Windows' Win+V or a phone keyboard, can keep a copy.
 
@@ -255,8 +284,8 @@ Fourteen tables are spread over five Django apps. The name, type and folder of a
 | App | Model | Main fields | Note |
 | --- | --- | --- | --- |
 | accounts | `User` | id (UUID), email, password, kdf_salt, kdf_params, email_verified_at, is_staff, is_active | `password` is the Argon2id hash of the login key; `is_staff` marks the admin |
-| accounts | `Invite` | email, token_hash, is_admin, created_by, expires_at, used_at | Single use, valid for 72 hours |
-| accounts | `PendingRegistration` | id (UUID), invite, data, attempts, expires_at | Waits for the code sent to the address, at most one hour; only if email is set up. The two authentication keys are in it only as hashes |
+| accounts | `Invite` | public_id (UUID), email, token_hash, is_admin, created_by, expires_at, used_at | Single use, valid for 72 hours. The token is derived from `public_id` with `SECRET_KEY`; its hash finds the invite |
+| accounts | `PendingRegistration` | id (UUID), invite or email, data, attempts, expires_at | Waits for the code sent to the address, at most one hour; only if email is set up. In public mode it has an address instead of an invite. The two authentication keys are in it only as hashes |
 | accounts | `EmailCode` | id (UUID), email, attempts, expires_at | Recovery; only if email is set up. It holds the address and not the user, so the request that creates it does not look the address up. The code is derived from the ID with `SECRET_KEY`, so it is neither stored nor given to a task |
 | security | `UserSession` | id (UUID), user, session, user_agent, ip, created_at, last_seen_at | List of sessions and devices; deleted together with the Django session that it belongs to |
 | security | `TotpDevice` | user, secret_encrypted, last_used_step, confirmed_at | The secret is encrypted with AES-GCM and the key in `secrets/totp_key`, which only `web` sees |
@@ -266,7 +295,7 @@ Fourteen tables are spread over five Django apps. The name, type and folder of a
 | vault | `VaultKey` | vault, kind, wrapped_key, nonce, version | Two rows per vault: `master` and `recovery` |
 | vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Folders are encrypted items here too. The browser creates the ID, which is unique only within its vault: the primary key is the vault and the ID |
 | audit | `AuditLog` | id (UUID), user, event, target_id, ip, user_agent, created_at | No content is written; deleted after 180 days |
-| instance | `InstanceSettings` | registration_mode, require_2fa | A single row |
+| instance | `InstanceSettings` | registration_mode, require_2fa | A single row; without it, the defaults apply |
 | instance | `BackupRun` | started_at, finished_at, status, size_bytes | Status of the last backup in the panel |
 
 - `revision` increases by one with every change and keeps two devices from overwriting each other's changes.
@@ -280,6 +309,7 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | Area | Endpoint | Method | Job |
 | --- | --- | --- | --- |
 | Login | `auth/csrf/` | GET | Gives the CSRF cookie, and the token in the answer as well |
+| Login | `auth/registration/` | GET | Says who can register |
 | Login | `auth/prelogin/` | POST | Gives the salt and the KDF settings |
 | Login | `auth/invite/` | POST | Gives the address that a valid invite belongs to |
 | Login | `auth/register/` | POST | Creates an account by invite or public registration |
@@ -290,7 +320,7 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | Login | `auth/recovery/start/` | POST | Sends the recovery code, if email is set up |
 | Login | `auth/recovery/verify/` | POST | Verifies the Recovery Key, and the code if email is set up; gives the recovery copy of the VEK |
 | Login | `auth/recovery/complete/` | POST | Writes the new password values and the new Recovery Key, and logs the browser in |
-| Account | `account/` | GET | Profile, KDF settings and the state of 2FA |
+| Account | `account/` | GET | Profile, KDF settings, the state of 2FA and whether it is mandatory |
 | Account | `account/password/` | POST | Changes the Master Password; needs the old login key |
 | Account | `account/recovery-key/` | POST | Renews the Recovery Key; needs the login key |
 | Account | `account/2fa/` | POST | Starts the 2FA setup; needs the login key |
@@ -302,15 +332,17 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | Vault | `vaults/` | GET | Gives the vault and the `master` copy of the encrypted VEK |
 | Vault | `vaults/{id}/items/` | GET, POST | Lists the encrypted items, 200 at a time, or adds one |
 | Vault | `vaults/{id}/items/{item_id}/` | PUT, DELETE | Changes or deletes the item; 409 and the current item if the `revision` does not match |
-| Admin | `admin/users/` | GET | Lists the users |
-| Admin | `admin/users/{id}/` | PATCH, DELETE | Disables the account, grants rights or deletes it |
+| Admin | `admin/users/` | GET | Lists the users, 200 at a time |
+| Admin | `admin/users/{id}/` | PATCH, DELETE | Disables or enables the account, gives or takes away admin rights, or deletes it; 409 for the last admin |
 | Admin | `admin/users/{id}/2fa/` | DELETE | Resets the user's 2FA |
-| Admin | `admin/invites/` | GET, POST | Lists or creates invites |
+| Admin | `admin/invites/` | GET, POST | Lists the open invites or creates one |
 | Admin | `admin/invites/{id}/` | DELETE | Cancels the invite |
 | Admin | `admin/settings/` | GET, PATCH | Registration mode and mandatory 2FA |
 | Admin | `admin/health/` | GET | Status of the services and the last backup |
-| Admin | `admin/test-email/` | POST | Sends a test email |
+| Admin | `admin/test-email/` | POST | Sends a test email to the admin's own address and says what went wrong |
 | System | `health/` | GET | Docker health check and external monitoring |
+
+If 2FA is mandatory, a user without it gets 403 everywhere except at `account/`, `account/2fa/`, `account/2fa/confirm/` and `auth/logout/`.
 
 Every request that changes data carries the CSRF token. Admin responses contain no encrypted data, wrapped key or KDF field. A request body can be at most 128 KB.
 
@@ -441,22 +473,24 @@ Exit tests:
 
 Result: the admin manages the users and the server, and cannot reach the vault content.
 
-- [ ] User list: status, last login, number of items, disabling and deleting accounts
-- [ ] Listing and cancelling invites; the link is shown once when it is created, and is also sent if email is set up
-- [ ] Registration mode: invite only (default), public, closed. Public registration can be selected only if email is set up
-- [ ] An option that makes 2FA mandatory for all users
-- [ ] Resetting the 2FA of a user who lost the 2FA device and the backup codes
-- [ ] System status: PostgreSQL, Redis, worker, disk, last backup. Until Phase 7 it shows "no backup"
-- [ ] A test email button; the SMTP settings are not moved to the panel, they stay in `.env` and the `secrets/` files
-- [ ] Admin actions are written to the security history too
+- [x] User list with a search in the browser: status, last login, 2FA, number of items; disabling and deleting accounts, giving and taking away admin rights
+- [x] Listing and cancelling invites; the link is shown once when it is created, and is also sent if email is set up
+- [x] Registration mode: invite only (default), public, closed. Public registration can be selected only if email is set up. The login page says how to get an account
+- [x] An option that makes 2FA mandatory for all users. The server enforces it, and the interface asks for the setup before the vault opens
+- [x] Resetting the 2FA of a user who lost the 2FA device and the backup codes
+- [x] System status: PostgreSQL, Redis, worker, disk, last backup. Until Phase 7 it shows "no backup"
+- [x] A test email button that says what went wrong; the SMTP settings are not moved to the panel, they stay in `.env` and the `secrets/` files
+- [x] Admin actions are written to the security history too
 
-Files: `backend/apps/instance/`, `frontend/src/features/admin/`, `frontend/e2e/admin.spec.ts`
+Files: `backend/apps/instance/`, `backend/apps/accounts/`, `backend/apps/security/permissions.py`, `backend/apps/audit/`, `backend/tests/test_isolation.py`, `frontend/src/api/admin.ts`, `frontend/src/components/`, `frontend/src/features/admin/`, `frontend/src/features/auth/`, `frontend/src/features/security/`, `frontend/e2e/admin.spec.ts`
 
 Exit tests:
 
-- [ ] A normal user gets 403 on every admin endpoint.
-- [ ] Admin responses contain no encrypted data, wrapped key or KDF field.
-- [ ] The last admin cannot remove their own admin rights and cannot delete their account.
+- [x] A normal user gets 403 on every admin endpoint.
+- [x] Admin responses contain no encrypted data, wrapped key or KDF field.
+- [x] The last admin cannot remove their own admin rights and cannot delete their account.
+- [x] If 2FA is mandatory, no session of a user without 2FA gets the encrypted VEK, not even one that was already open.
+- [x] In closed mode nobody can register, except with an invite from `create_admin_invite`, and in public mode the answer does not tell whether an address is registered.
 
 ### Phase 7: Release
 
@@ -544,3 +578,4 @@ The following were not in the first text of the plan; they were worked into the 
 - Item IDs that are unique only within their vault, so an ID that another vault uses is neither refused nor revealed; the current item in the 409 answer; a search that ignores accents
 - The QR code drawn in the browser with uqr; the TOTP key in its own `secrets/totp_key` file; the Master Password asked for again to turn 2FA on or off and to renew the Recovery Key; a new device being a browser and operating system family that the account has not used before
 - The browser keeping the KEK only while the server waits for the 2FA code; `web` refusing to start without `secrets/totp_key`; the other tabs locking after a password change; the limits of the emailed recovery code; the recovery copy of the VEK given out only after every check; a zxcvbn score under 3 counting as weak in the password report
+- The last active admin protected from every admin, not only from themselves; the token of an invite derived from its ID, so that the worker can send the link; closed mode also stopping open invites, except those of `create_admin_invite`; the limits of public registration; mandatory 2FA enforced by the server, also in open sessions but not during a recovery, and only by an admin who uses 2FA themselves; admins not resetting their own 2FA; both histories showing what an admin did; used registrations and recovery codes that count toward the limits of their address until they would have expired; the answer of the mail server shown to the admin after a failed test email

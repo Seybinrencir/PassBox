@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onSessionEnd, request } from "./client";
+import { onRefusal, request } from "./client";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -153,9 +153,22 @@ it("explains that there was no answer", async () => {
   await expect(request("GET", "account/")).rejects.toMatchObject({ code: "network", status: 0 });
 });
 
+it("tells when 2FA has become mandatory", async () => {
+  const [ended, required] = [vi.fn(), vi.fn()];
+  const stops = [
+    onRefusal("not_authenticated", ended),
+    onRefusal("two_factor_required", required),
+  ];
+  fetchMock.mockImplementation(() => Promise.resolve(answer({ code: "two_factor_required" }, 403)));
+  await expect(request("GET", "vaults/")).rejects.toThrow("two_factor_required");
+  expect(required).toHaveBeenCalledOnce();
+  expect(ended).not.toHaveBeenCalled();
+  for (const stop of stops) stop();
+});
+
 it("tells when the session has ended", async () => {
   const ended = vi.fn();
-  const stop = onSessionEnd(ended);
+  const stop = onRefusal("not_authenticated", ended);
   fetchMock.mockImplementation(() => Promise.resolve(answer({ code: "permission_denied" }, 403)));
   await expect(request("GET", "account/")).rejects.toThrow();
   expect(ended).not.toHaveBeenCalled();

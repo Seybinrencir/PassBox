@@ -1,6 +1,7 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useDeferredValue, useMemo } from "react";
 import { Link } from "react-router";
-import { Button, ButtonLink } from "../../components/Button";
+import { ButtonLink } from "../../components/Button";
+import { LongList } from "../../components/LongList";
 import { Page } from "../../components/Page";
 import { SelectField, TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
@@ -100,71 +101,19 @@ export function ItemList({
           </p>
           {count + faulty.length > 0 && (
             // A new search starts again from the top, with the first rows only.
-            <Rows key={`${filter}\n${query}`} faulty={faulty} shown={shown} today={today} />
+            <LongList
+              key={`${filter}\n${query}`}
+              items={shown}
+              first={faulty.map((item) => (
+                <FaultyRow key={item.id} item={item} />
+              ))}
+            >
+              {(entry) => <Row key={entry.id} entry={entry} today={today} />}
+            </LongList>
           )}
         </>
       )}
     </Page>
-  );
-}
-
-/** Thousands of rows at once would make opening the vault and typing a search slow. */
-const rowsAtOnce = 100;
-
-function Rows({
-  faulty,
-  shown,
-  today,
-}: {
-  faulty: readonly Faulty[];
-  shown: readonly Entry[];
-  today: string;
-}) {
-  const { t, language } = useI18n();
-  const [limit, setLimit] = useState(rowsAtOnce);
-  const more = useRef<HTMLButtonElement>(null);
-  const left = shown.length - limit;
-  const hasMore = left > 0;
-
-  // The next rows come when the button scrolls into view, as well as when it is clicked.
-  useEffect(() => {
-    const button = more.current;
-    if (!hasMore || !button || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((changes) => {
-      if (changes.some(({ isIntersecting }) => isIntersecting)) {
-        setLimit((current) => current + rowsAtOnce);
-      }
-    });
-    observer.observe(button);
-    return () => {
-      observer.disconnect();
-    };
-  }, [hasMore]);
-
-  return (
-    <>
-      <ul className="mt-2 divide-y divide-line rounded-md border border-line bg-surface">
-        {faulty.map((item) => (
-          <FaultyRow key={item.id} item={item} />
-        ))}
-        {shown.slice(0, limit).map((entry) => (
-          <Row key={entry.id} entry={entry} today={today} />
-        ))}
-      </ul>
-      {hasMore && (
-        <div className="mt-4">
-          <Button
-            ref={more}
-            look="secondary"
-            onClick={() => {
-              setLimit(limit + rowsAtOnce);
-            }}
-          >
-            {t("vault.showMore", { count: left.toLocaleString(language) })}
-          </Button>
-        </div>
-      )}
-    </>
   );
 }
 

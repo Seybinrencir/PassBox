@@ -1,12 +1,17 @@
+import logging
+import smtplib
+import ssl
+
 from celery import shared_task
 from django.conf import settings
 from django.contrib.sessions.backends.db import SessionStore
-from django.core.exceptions import ImproperlyConfigured
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.utils import timezone
 
 from apps.accounts.models import EmailCode, PendingRegistration
 from apps.audit.models import AuditLog
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task
@@ -25,18 +30,46 @@ def cleanup() -> None:
     AuditLog.objects.filter(created_at__lte=now - AuditLog.KEPT_FOR).delete()
 
 
+def email_problem(error: Exception) -> str:
+    """Which settings are probably wrong. The interface has a text for each of these codes."""
+    match error:
+        # The mail server wants a login, or another one.
+        case smtplib.SMTPResponseException(smtp_code=530 | 534 | 535 | 538):
+            return "email_login_refused"
+        # Also a login that the mail server offers only over an encrypted connection.
+        case ssl.SSLError() | smtplib.SMTPNotSupportedError():
+            return "email_security"
+        case smtplib.SMTPException() if not isinstance(error, smtplib.SMTPServerDisconnected):
+            return "email_refused"
+        case OSError():
+            return "email_unreachable"
+    # Django itself refuses a sender that cannot be an address.
+    return "email_refused"
+
+
 @shared_task(ignore_result=False)
-def send_test_email(recipient: str) -> None:
+def send_test_email(recipient: str) -> dict | None:
+    """Returns None if the mail server took the email. Otherwise a code and what happened."""
     if not settings.EMAIL_HOST:
-        raise ImproperlyConfigured(
-            "EMAIL_HOST is empty. Write the email settings to the .env file."
+        return {
+            "code": "email_not_set_up",
+            "detail": "EMAIL_HOST is empty. Write the email settings to the .env file.",
+        }
+    try:
+        send_mail(
+            subject="PassBox test email",
+            message=(
+                "PassBox can send email from this server.\n\n"
+                "PassBox bu sunucudan e-posta yollayabiliyor."
+            ),
+            from_email=None,
+            recipient_list=[recipient],
+            # Someone is waiting for the answer.
+            connection=get_connection(timeout=8),
         )
-    send_mail(
-        subject="PassBox test email",
-        message=(
-            "PassBox can send email from this server.\n\n"
-            "PassBox bu sunucudan e-posta yollayabiliyor."
-        ),
-        from_email=None,
-        recipient_list=[recipient],
-    )
+    # Any other one, too: this task is there to find out what goes wrong.
+    except Exception as error:
+        logger.warning("The test email could not be sent.", exc_info=True)
+        detail = f"{type(error).__name__}: {error}"
+        return {"code": email_problem(error), "detail": detail[:500]}
+    return None

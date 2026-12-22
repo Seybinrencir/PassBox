@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { getHistory, type EventPage, type HistoryEvent } from "../../api/security";
+import { BackLink } from "../../components/BackLink";
+import { useDescribe } from "../../components/device";
 import { Form } from "../../components/Form";
+import { Loading } from "../../components/Loading";
 import { Page } from "../../components/Page";
+import { useLoad } from "../../components/useLoad";
 import { useI18n } from "../../i18n/context";
 import { isMessageKey, type MessageKey } from "../../i18n/messages";
-import { BackLink } from "../vault/BackLink";
-import { useDescribe } from "./device";
-import { Loading } from "./Loading";
-import { useLoad } from "./useLoad";
 
 function firstPage(): Promise<EventPage> {
   return getHistory(null);
@@ -63,11 +63,15 @@ function eventText(event: string): MessageKey {
 function EventRow({ event }: { event: HistoryEvent }) {
   const { t } = useI18n();
   const describe = useDescribe();
+  // What an admin did to the account does not say from where.
+  const known = event.ip !== null || event.browser !== null || event.os !== null;
   return (
     <li className="px-4 py-3">
       <p className="font-medium">{t(eventText(event.event))}</p>
+      {event.target && <p className="text-sm break-all">{event.target}</p>}
       <p className="text-sm text-muted">
-        {describe.time(event.created_at)} · {describe.device(event)}
+        {describe.time(event.created_at)}
+        {known && ` · ${describe.device(event)}`}
         {event.ip && ` · ${event.ip}`}
       </p>
     </li>

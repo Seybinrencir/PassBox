@@ -84,7 +84,10 @@ AXES_VERBOSE = False
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["config.api.SessionAuthentication"],
     # A new endpoint is closed unless it is explicitly declared public.
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+        "apps.security.permissions.HasMandatoryTwoFactor",
+    ],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_METADATA_CLASS": None,
@@ -107,6 +110,8 @@ DEFAULT_FROM_EMAIL = env("EMAIL_FROM", "PassBox <passbox@localhost>")
 CELERY_BROKER_URL = f"{REDIS_URL}/0"
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_RESULT_BACKEND = f"{REDIS_URL}/0"
+# Development, which has no worker, runs the tasks inside the request instead.
+CELERY_TASK_ALWAYS_EAGER = False
 # A task whose result is awaited turns this off for itself.
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_RESULT_EXPIRES = 300

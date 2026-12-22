@@ -19,7 +19,8 @@ class Command(BaseCommand):
             raise CommandError(f"Not a valid email address: {email}") from None
         if User.objects.filter(email=email).exists():
             raise CommandError(f"{email} already has an account.")
-        _invite, link = Invite.issue(email, is_admin=True)
+        invite = Invite.issue(email, is_admin=True)
         self.stdout.write(
-            f"Registration link for {email} (admin). It works once, within 72 hours:\n\n{link}\n"
+            f"Registration link for {email} (admin). It works once, within 72 hours:\n\n"
+            f"{invite.link}\n"
         )

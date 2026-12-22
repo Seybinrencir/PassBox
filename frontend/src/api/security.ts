@@ -18,6 +18,8 @@ export interface SessionInfo {
 export interface HistoryEvent {
   id: string;
   event: string;
+  /** The account that an admin changed. Null if it was deleted since, and for other events. */
+  target: string | null;
   created_at: string;
   ip: string | null;
   browser: string | null;

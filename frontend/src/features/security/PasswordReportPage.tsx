@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Account } from "../../api/account";
+import { BackLink } from "../../components/BackLink";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { PasswordChecker } from "../auth/passwordCheck";
-import { BackLink } from "../vault/BackLink";
 import { useByName, useItems } from "../vault/vaultContext";
 import { makeReport, type PasswordReport, type StoredPassword } from "./passwordReport";
 

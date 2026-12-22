@@ -6,7 +6,7 @@ A multi-user password manager that you run on your own server. Items are encrypt
 
 ## Status
 
-So far you can install PassBox, register with an invite, log in and unlock your vault, and keep logins, API keys, SSH access, databases and secure notes in it, in folders and with favorites. You can also turn on two-step verification, change your Master Password, recover your account with the Recovery Key, close your sessions on other devices, read your security history and find weak and reused passwords. The admin panel comes in the next phase. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
+So far you can install PassBox, register with an invite, log in and unlock your vault, and keep logins, API keys, SSH access, databases and secure notes in it, in folders and with favorites. You can also turn on two-step verification, change your Master Password, recover your account with the Recovery Key, close your sessions on other devices, read your security history and find weak and reused passwords. As an admin, you manage the accounts and the invites, choose who can register and whether everyone has to use two-step verification, and see whether the server is all right. Automatic backups come in the next phase. The whole plan is in [AGENTS.md](AGENTS.md), the format of the encrypted data in [docs/crypto.md](docs/crypto.md).
 
 ## Installation
 
@@ -33,7 +33,18 @@ docker compose exec web python manage.py create_admin_invite you@example.com
 
 Open the link in your browser and choose a Master Password. PassBox then shows your Recovery Key once. Keep it in a safe place outside PassBox: if you lose both the Master Password and the Recovery Key, nobody can open your vault again.
 
-You invite everyone else in the app, with "Invite someone" at the top of the vault. A link works once and is valid for 72 hours.
+You invite everyone else in the app, under "Admin" and "Manage invites". A link works once and is valid for 72 hours. If email is set up, PassBox also sends it to the address.
+
+### Admin
+
+"Admin" at the top of the vault leads to:
+
+- **Users:** disable or delete an account, make someone else an admin, or turn off the two-step verification of a user who has lost their phone and their backup codes. You see addresses and the number of items, never what is in a vault.
+- **Invites:** create links, and cancel the ones that nobody has used yet.
+- **Settings:** choose who can register. At first, only people with an invite can. You can open registration to everyone, which needs email, or close it. Open it only if you trust the people who can reach the server: every account can store about 300 MB. You can also make two-step verification mandatory for everyone.
+- **System status:** see whether the services answer and how full the disk is, and send yourself a test email.
+
+There is always at least one admin. If you cannot log in with the admin account any more, run `create_admin_invite` again with another address. It works in every mode, and the new admin can turn off the two-step verification of the old one.
 
 ### Browser warning
 
@@ -78,7 +89,7 @@ docker compose up -d --force-recreate web worker
 docker compose exec web python manage.py send_test_email you@example.com
 ```
 
-The command tells you that the email was sent, or why it could not be sent.
+The command tells you that the email was sent, or why it could not be sent. "System status" in the admin panel does the same.
 
 ### Updating
 
@@ -90,7 +101,15 @@ docker compose up -d --build
 
 `setup.sh` changes no file that exists; it only adds the ones that a new version needs, such as `secrets/totp_key`.
 
-Back up the `.env` file and the `secrets/` folder separately. If `secrets/postgres_password` is lost, PassBox cannot connect to the database. If `secrets/totp_key` is lost, the codes of authenticator apps stop working, and users with two-step verification need one of their backup codes to log in.
+### Backups
+
+PassBox does not make backups by itself yet. Until it does, save the database yourself, also before every update:
+
+```bash
+docker compose exec -T db pg_dump -U passbox passbox > passbox.sql
+```
+
+The items in this file are encrypted, but the addresses of the users are not. Back up the `.env` file and the `secrets/` folder as well, separately from it. If `secrets/postgres_password` is lost, PassBox cannot connect to the database. If `secrets/totp_key` is lost, the codes of authenticator apps stop working, and users with two-step verification need one of their backup codes to log in.
 
 ## The limit of the security model
 

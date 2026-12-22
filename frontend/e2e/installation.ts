@@ -54,7 +54,7 @@ export function createAdminInvite(email: string): string {
 
 /** The app does not create an invite for a registered address, so this goes around it. */
 export function forceInvite(email: string): string {
-  const code = `from apps.accounts.models import Invite; print(Invite.issue("${email}")[1])`;
+  const code = `from apps.accounts.models import Invite; print(Invite.issue("${email}").link)`;
   return linkIn(manage("shell", "-c", code));
 }
 
@@ -82,6 +82,34 @@ export function expireInvite(email: string): void {
   const now = "__import__('django.utils.timezone', fromlist=['now']).now()";
   const code = `from apps.accounts.models import Invite; Invite.objects.filter(email="${email}").update(expires_at=${now})`;
   manage("shell", "-c", code);
+}
+
+let formerAdmins: string[] = [];
+
+/** Every other admin becomes a user until `restoreInstallation`, which gives the rights back. */
+export function makeOnlyAdmin(email: string): void {
+  const code = [
+    "from apps.accounts.models import User",
+    `others = User.objects.filter(is_staff=True).exclude(email="${email}")`,
+    "print(*others.values_list('pk', flat=True))",
+    "others.update(is_staff=False)",
+  ].join("\n");
+  formerAdmins = manage("shell", "-c", code).match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-\w{12}/g) ?? [];
+}
+
+/**
+ * Undoes what the tests of the admin change for everyone: the settings go back to those of a new
+ * installation. The tests share one, which can also be the one that someone develops with.
+ */
+export function restoreInstallation(): void {
+  const code = [
+    "from apps.accounts.models import User",
+    "from apps.instance.models import InstanceSettings",
+    "InstanceSettings.objects.all().delete()",
+    `User.objects.filter(pk__in=${JSON.stringify(formerAdmins)}).update(is_staff=True)`,
+  ].join("\n");
+  manage("shell", "-c", code);
+  formerAdmins = [];
 }
 
 interface Mail {

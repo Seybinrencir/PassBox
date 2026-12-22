@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type Ref } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { BackLink } from "../../components/BackLink";
 import { Button } from "../../components/Button";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
@@ -13,6 +14,7 @@ import {
 import { useI18n } from "../../i18n/context";
 import { FormError } from "../../i18n/errors";
 import type { MessageKey } from "../../i18n/messages";
+import { ItemMissing } from "./ItemMissing";
 import {
   changedFields,
   emptyItem,
@@ -23,10 +25,8 @@ import {
   type FieldSpec,
   type ItemType,
 } from "./itemTypes";
-import { BackLink } from "./BackLink";
-import { ItemMissing } from "./ItemMissing";
-import { PasswordGenerator } from "./PasswordGenerator";
 import { useLeave, useStillShown } from "./navigation";
+import { PasswordGenerator } from "./PasswordGenerator";
 import { useFolders, useItems, useVaultStore } from "./vaultContext";
 import { ItemConflict, type Entry } from "./vaultStore";
 

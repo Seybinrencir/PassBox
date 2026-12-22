@@ -12,7 +12,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_deletes_only_what_has_expired():
-    invite, _link = Invite.issue("ayse@example.com")
+    invite = Invite.issue("ayse@example.com")
     now = timezone.now()
     for name, expires_at in (("old", now), ("new", now + timedelta(minutes=1))):
         Session.objects.create(session_key=name, session_data="", expire_date=expires_at)

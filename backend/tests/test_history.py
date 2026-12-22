@@ -30,7 +30,7 @@ def events(email: str = EMAIL) -> list[str]:
 
 def register(browser: Browser) -> None:
     """With email, the account is created by the request with the code, from the same browser."""
-    _invite, link = Invite.issue(EMAIL)
+    link = Invite.issue(EMAIL).link
     request = {"invite": token_of(link), **account_data(auth_key=KEY)}
     response = browser.post("auth/register/", request)
     if response.status_code == 202:
@@ -97,7 +97,7 @@ def test_the_history_comes_in_pages():
     times = [event["created_at"] for event in seen]
     assert times == sorted(times, reverse=True)
     assert seen[0]["event"] == "new_device"
-    assert set(seen[0]) == {"id", "event", "created_at", "ip", "browser", "os"}
+    assert set(seen[0]) == {"id", "event", "target", "created_at", "ip", "browser", "os"}
     assert (seen[0]["browser"], seen[0]["os"]) == ("Firefox", "Windows")
 
 

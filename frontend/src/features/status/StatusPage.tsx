@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { isServerHealthy } from "../../api/health";
 import { Button } from "../../components/Button";
 import { Page } from "../../components/Page";
+import { StatusRow } from "../../components/StatusRow";
 import { useI18n } from "../../i18n/context";
 import { checkEncryption } from "./encryptionCheck";
 
 type State = "loading" | "ok" | "failed";
 
-const dotColor = { loading: "bg-muted", ok: "bg-ok", failed: "bg-danger" };
+function dot(state: State) {
+  return state === "loading" ? "neutral" : state;
+}
 
 export function StatusPage() {
   const { t, language } = useI18n();
@@ -52,19 +55,23 @@ export function StatusPage() {
   return (
     <Page title={t("status.title")}>
       <dl className="mt-6 divide-y divide-line border-y border-line" aria-live="polite">
-        <Row label={t("status.server")} state={server} value={t(`status.server.${server}`)} />
-        <Row
+        <StatusRow
+          label={t("status.server")}
+          state={dot(server)}
+          value={t(`status.server.${server}`)}
+        />
+        <StatusRow
           label={t("status.connection")}
           state={secure ? "ok" : "failed"}
           value={t(secure ? "status.connection.secure" : "status.connection.insecure")}
         />
-        <Row
+        <StatusRow
           label={t("status.encryption")}
-          state={encryption}
+          state={dot(encryption)}
           value={t(`status.encryption.${encryption}`)}
         />
         {unlockSeconds !== null && (
-          <Row
+          <StatusRow
             label={t("status.unlockTime")}
             state="ok"
             value={unlockSeconds.toLocaleString(language, {
@@ -84,17 +91,5 @@ export function StatusPage() {
         </div>
       )}
     </Page>
-  );
-}
-
-function Row({ label, state, value }: { label: string; state: State; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <dt className="text-muted">{label}</dt>
-      <dd className="flex items-center gap-2 font-medium">
-        <span aria-hidden="true" className={`size-2 rounded-full ${dotColor[state]}`} />
-        {value}
-      </dd>
-    </div>
   );
 }

@@ -15,7 +15,7 @@ def test_no_secret_gets_into_the_logs(browser, caplog, mailoutbox):
     caplog.set_level(logging.DEBUG)
     # Queries are logged only in development. Here they would hide a real leak.
     logging.getLogger("django.db.backends").setLevel(logging.INFO)
-    _invite, link = Invite.issue("ayse@example.com")
+    link = Invite.issue("ayse@example.com").link
     request = {"invite": token_of(link), **account_data()}
     wrong_key = random_base64(32)
 

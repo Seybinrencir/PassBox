@@ -83,6 +83,7 @@ def test_login_opens_a_session_for_seven_days(browser, user):
         "email": EMAIL,
         "is_admin": False,
         "two_factor": None,
+        "two_factor_required": False,
         "kdf_salt": user.kdf_salt,
         "kdf_params": user.kdf_params,
     }

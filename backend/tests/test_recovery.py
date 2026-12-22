@@ -18,6 +18,7 @@ from apps.vault.models import VaultKey
 from .conftest import (
     Browser,
     account_data,
+    choose,
     create_user,
     random_base64,
     totp_code,
@@ -221,6 +222,17 @@ def test_refuses_new_keys_that_break_the_format(changes):
     assert Browser().login(EMAIL, KEY).status_code == 204
 
 
+def test_recovery_works_without_a_mandatory_2fa_but_its_session_is_limited(user):
+    """The setup of 2FA needs a Master Password, which this user has forgotten."""
+    choose(require_2fa=True)
+    browser = Browser()
+    assert "vault" in verify(browser).json()
+    assert complete(browser).status_code == 204
+    assert browser.get("account/").json()["two_factor_required"] is True
+    response = browser.get("vaults/")
+    assert (response.status_code, response.json()) == (403, {"code": "two_factor_required"})
+
+
 # With email
 
 
@@ -252,7 +264,6 @@ class TestWithEmail:
         response = verify(browser, random_base64(32), verification=verification, code=code)
         assert response.json() == {"code": "invalid_credentials"}
         assert "vault" in verify(browser, verification=verification, code=code).json()
-        assert not EmailCode.objects.exists()
 
         with django_capture_on_commit_callbacks(execute=True):
             assert complete(browser).status_code == 204
@@ -356,3 +367,17 @@ class TestWithEmail:
         ]
         for secret in secrets:
             assert secret not in caplog.text
+
+    def test_a_recovery_does_not_free_a_place(self, user, mailoutbox):
+        """Otherwise a stranger who fills the places would see that the address has an account:
+        only the code of a registered address can be used before it expires."""
+        for _code in range(EmailCode.MAX_PER_ADDRESS):
+            started = Browser().post("auth/recovery/start/", {"email": EMAIL}).json()
+        browser = Browser()
+        code = code_in(mailoutbox)
+        assert verify(browser, **started, code=code).status_code == 200
+        stranger = Browser().post("auth/recovery/start/", {"email": EMAIL})
+        assert (stranger.status_code, stranger.json()) == (429, {"code": "too_many_requests"})
+        # The code itself is used up.
+        again = verify(Browser(), **started, code=code)
+        assert (again.status_code, again.json()) == (400, {"code": "code_expired"})

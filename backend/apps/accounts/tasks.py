@@ -3,7 +3,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
-from .models import EmailCode, PendingRegistration, User
+from .models import EmailCode, Invite, PendingRegistration, User
 
 
 @shared_task(autoretry_for=(OSError,), retry_backoff=10, max_retries=5)
@@ -20,7 +20,7 @@ def send_registration_email(registration_id: str) -> None:
     )
     if registration is None:
         return
-    email = registration.invite.email
+    email = registration.address
     if User.objects.filter(email=email).exists():
         subject = "PassBox registration / PassBox kaydı"
         message = (
@@ -45,6 +45,31 @@ def send_registration_email(registration_id: str) -> None:
             "Kod bir saat geçerli. Kaydolmayı sen denemediysen bu e-postayı dikkate alma."
         )
     send_mail(subject=subject, message=message, from_email=None, recipient_list=[email])
+
+
+@shared_task(autoretry_for=(OSError,), retry_backoff=10, max_retries=5)
+def send_invite_email(invite_id: str) -> None:
+    """Sends the link of an invite that is still open. It is derived from the ID, so the task does
+    not get the token."""
+    invite = Invite.objects.open().filter(public_id=invite_id).first()
+    if invite is None:
+        return
+    send_mail(
+        subject="Your invitation to PassBox / PassBox davetin",
+        message=(
+            f"You are invited to the password manager at {settings.PASSBOX_URL}. This link creates "
+            f"your account:\n\n{invite.link}\n\n"
+            "It works once, within 72 hours, and only for this email address. If you did not "
+            "expect it, ignore this email.\n\n"
+            "---\n\n"
+            f"{settings.PASSBOX_URL} adresindeki parola yöneticisine davet edildin. Hesabını bu "
+            f"linkle açarsın:\n\n{invite.link}\n\n"
+            "Link bir kez, 72 saat içinde ve yalnız bu e-posta adresi için çalışır. Böyle bir "
+            "davet beklemiyorsan bu e-postayı dikkate alma."
+        ),
+        from_email=None,
+        recipient_list=[invite.email],
+    )
 
 
 @shared_task(autoretry_for=(OSError,), retry_backoff=10, max_retries=5)

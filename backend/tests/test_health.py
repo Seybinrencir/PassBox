@@ -18,8 +18,8 @@ def test_reports_ok_without_login(client):
 @pytest.mark.parametrize(
     ("target", "error"),
     [
-        ("apps.instance.views.connection.cursor", OperationalError("host=db password=secret")),
-        ("apps.instance.views.cache.get", RedisConnectionError("redis:6379")),
+        ("apps.instance.status.connection.cursor", OperationalError("host=db password=secret")),
+        ("apps.instance.status.cache.get", RedisConnectionError("redis:6379")),
     ],
     ids=["postgresql", "redis"],
 )

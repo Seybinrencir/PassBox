@@ -1,7 +1,9 @@
 import { Link } from "react-router";
+import { getRegistrationMode } from "../../api/account";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { PasswordField, TextField } from "../../components/TextField";
+import { useLoad } from "../../components/useLoad";
 import { useI18n } from "../../i18n/context";
 import { useSession, useSessionStore } from "./sessionContext";
 
@@ -40,7 +42,27 @@ export function LoginPage() {
           {t("login.forgot")}
         </Link>
       </p>
-      <p className="mt-2 text-sm text-muted">{t("login.noAccount")}</p>
+      <NoAccount />
     </Page>
+  );
+}
+
+/** How to get an account. The login works without this answer, so an error is not shown. */
+function NoAccount() {
+  const { t } = useI18n();
+  const [state] = useLoad(getRegistrationMode);
+  if (state.status !== "ready") return null;
+  return (
+    <p className="mt-2 text-sm text-muted">
+      {t(`login.noAccount.${state.data}`)}
+      {state.data === "public" && (
+        <>
+          {" "}
+          <Link to="/register" className="text-accent hover:text-accent-strong">
+            {t("login.register")}
+          </Link>
+        </>
+      )}
+    </p>
   );
 }

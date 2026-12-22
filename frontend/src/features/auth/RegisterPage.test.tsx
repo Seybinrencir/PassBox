@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as api from "../../api/account";
 import { ApiError } from "../../api/client";
@@ -43,7 +43,10 @@ function open(link = "/register#token") {
     <I18nProvider>
       <SessionContext value={{ logIn } as unknown as SessionStore}>
         <MemoryRouter initialEntries={[link]}>
-          <RegisterPage />
+          <Routes>
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/" element={null} />
+          </Routes>
         </MemoryRouter>
       </SessionContext>
     </I18nProvider>,
@@ -74,6 +77,7 @@ async function saveRecoveryKey() {
 it.each([
   ["no longer valid", new ApiError("invite_invalid", 400), /davet linki geçerli değil/],
   ["cut off", new ApiError("invalid", 400), /davet linki geçerli değil/],
+  ["closed for now", new ApiError("registration_closed", 403), /yeni hesap açılamıyor/],
   ["not checked", new ApiError("network"), /Sunucuya ulaşılamıyor/],
 ])("explains a link that is %s", async (_name, error, text) => {
   vi.mocked(api.getInvitedEmail).mockRejectedValue(error);
@@ -109,7 +113,7 @@ it("logs in at once if PassBox does not send email", async () => {
   await vi.waitFor(() => {
     expect(logIn).toHaveBeenCalledWith(email, password);
   });
-  expect(api.register).toHaveBeenCalledWith("token", data);
+  expect(api.register).toHaveBeenCalledWith({ invite: "token" }, data);
 });
 
 it("asks for the code if PassBox sends email, and for a new one if needed", async () => {
@@ -137,4 +141,50 @@ it("asks for the code if PassBox sends email, and for a new one if needed", asyn
     ["first", "1111"],
     ["second", "1234 5678"],
   ]);
+});
+
+it.each([
+  ["invite", /davet linki gerekir/],
+  ["closed", /yeni hesap açılamıyor/],
+] as const)("asks for no address without an invite if the mode is %s", async (mode, explanation) => {
+  vi.mocked(api.getRegistrationMode).mockResolvedValue(mode);
+  open("/register");
+  expect(await screen.findByText(explanation)).toBeDefined();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(api.getInvitedEmail).not.toHaveBeenCalled();
+});
+
+it("lets anyone register with their own address in public mode", async () => {
+  vi.mocked(api.getRegistrationMode).mockResolvedValue("public");
+  vi.mocked(api.register).mockResolvedValue("first");
+  open("/register");
+  await screen.findByLabelText("E-posta");
+  type("E-posta", "aysee@example.com");
+  press("Devam et");
+  // A typing mistake is noticed on the next page, which says whose account it will be.
+  await screen.findByText(/aysee@example.com/);
+  press("Başka adres kullan");
+  expect(screen.getByLabelText<HTMLInputElement>("E-posta").value).toBe("aysee@example.com");
+  type("E-posta", email);
+  press("Devam et");
+  await choosePassword();
+  await saveRecoveryKey();
+  await screen.findByLabelText("Doğrulama kodu");
+  type("Doğrulama kodu", "1234 5678");
+  press("Doğrula");
+  await vi.waitFor(() => {
+    expect(logIn).toHaveBeenCalledWith(email, password);
+  });
+  expect(api.register).toHaveBeenCalledExactlyOnceWith({ email }, data);
+});
+
+it("refuses an address that the server does not accept before the password is chosen", async () => {
+  vi.mocked(api.getRegistrationMode).mockResolvedValue("public");
+  vi.mocked(api.getKdfSettings).mockRejectedValue(new ApiError("invalid", 400));
+  open("/register");
+  await screen.findByLabelText("E-posta");
+  type("E-posta", "ayse@example");
+  press("Devam et");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/kabul etmedi/);
+  expect(screen.queryByLabelText("Ana parola")).toBeNull();
 });

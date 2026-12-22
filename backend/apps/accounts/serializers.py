@@ -61,8 +61,17 @@ class NewKeysSerializer(KdfSettingsSerializer):
         return keys
 
 
-class RegistrationSerializer(InviteTokenSerializer, NewKeysSerializer):
+class RegistrationSerializer(NewKeysSerializer):
+    """With an invite, or with an address that the user typed in public mode."""
+
+    invite = serializers.CharField(max_length=64, required=False)
+    email = NormalizedEmailField(max_length=254, required=False)
     vault_id = serializers.UUIDField()
+
+    def validate(self, data: dict) -> dict:
+        if ("invite" in data) == ("email" in data):
+            raise serializers.ValidationError({"invite": "Either an invite or an address."})
+        return data
 
 
 class VerificationSerializer(serializers.Serializer):

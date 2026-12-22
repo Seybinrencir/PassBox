@@ -10,17 +10,27 @@ import pytest
 from django.contrib.sessions.models import Session
 from django.urls import URLPattern, get_resolver
 
-from apps.accounts.models import User
-from apps.security.models import UserSession
+from apps.accounts.models import Invite, User
+from apps.instance.models import InstanceSettings
+from apps.security.models import BackupCode, UserSession
+from apps.security.totp import new_backup_codes
 from apps.vault.models import VaultItem
 
-from .conftest import Browser, create_user, item_data, random_base64
+from .conftest import (
+    Browser,
+    choose,
+    create_user,
+    item_data,
+    random_base64,
+    turn_on_two_factor,
+)
 
 pytestmark = pytest.mark.django_db
 
 PUBLIC = {
     "health/": "GET",
     "auth/csrf/": "GET",
+    "auth/registration/": "GET",
     "auth/prelogin/": "POST",
     "auth/invite/": "POST",
     "auth/register/": "POST",
@@ -50,8 +60,17 @@ FOR_OWNERS = {
     "vaults/<uuid:vault_id>/items/<uuid:item_id>/": "PUT, DELETE",
 }
 FOR_ADMINS = {
-    "admin/invites/": "POST",
+    "admin/users/": "GET",
+    "admin/users/<uuid:user_id>/": "PATCH, DELETE",
+    "admin/users/<uuid:user_id>/2fa/": "DELETE",
+    "admin/invites/": "GET, POST",
+    "admin/invites/<uuid:invite_id>/": "DELETE",
+    "admin/settings/": "GET, PATCH",
+    "admin/health/": "GET",
+    "admin/test-email/": "POST",
 }
+# What a user without 2FA still gets while it is mandatory: the setup, and the way out.
+TWO_FACTOR_SETUP = {"auth/logout/", "account/", "account/2fa/", "account/2fa/confirm/"}
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
 
@@ -97,12 +116,111 @@ def test_without_a_session_everything_else_is_closed(browser, route, method):
 
 
 @pytest.mark.parametrize("method", METHODS)
-@pytest.mark.parametrize("path", FOR_ADMINS)
-def test_admin_endpoints_are_closed_to_users(browser, path, method):
+@pytest.mark.parametrize("route", FOR_ADMINS)
+def test_admin_endpoints_are_closed_to_users(route, method):
+    """The answer is the same for an ID that exists, for one that does not and for one's own."""
+    user, browser = logged_in("ayse@example.com")
+    other = create_user("mehmet@example.com")
+    invite = Invite.issue("zeynep@example.com")
+
+    def snapshot() -> list:
+        tables = (User, Invite, InstanceSettings)
+        return [row for table in tables for row in table.objects.order_by("pk").values()]
+
+    before = snapshot()
+    for user_id, invite_id in (
+        (other.pk, invite.public_id),
+        (uuid.uuid4(), uuid.uuid4()),
+        (user.pk, invite.public_id),
+    ):
+        path = address(route, user_id=user_id, invite_id=invite_id)
+        response = request(browser, method, path)
+        assert response.status_code == 403
+        assert method == "HEAD" or response.json() == {"code": "permission_denied"}
+    assert snapshot() == before
+
+
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("route", [route for route in FOR_ADMINS if "<" in route])
+def test_an_id_that_does_not_exist_is_not_found_for_an_admin(browser, route, method):
     key = random_base64(32)
-    create_user("ayse@example.com", auth_key=key)
-    browser.login("ayse@example.com", key)
-    assert request(browser, method, path).status_code == 403
+    create_user("admin@example.com", is_admin=True, auth_key=key)
+    browser.login("admin@example.com", key)
+    response = request(browser, method, address(route))
+    assert response.status_code == 404
+    assert method == "HEAD" or response.json() == {"code": "not_found"}
+
+
+@pytest.mark.parametrize("route", [*FOR_USERS, *FOR_OWNERS, *FOR_ADMINS])
+def test_while_2fa_is_mandatory_a_session_without_it_gets_only_the_setup(browser, route):
+    """Also an admin, and also a session that was open before."""
+    key = random_base64(32)
+    admin = create_user("admin@example.com", is_admin=True, auth_key=key)
+    item = add_item(admin)
+    browser.login("admin@example.com", key)
+    listed = UserSession.objects.get(user=admin)
+    # Everything behind these addresses belongs to the admin, so nothing else can refuse it.
+    ids = {"vault_id": admin.vault.id, "item_id": item.id, "session_id": listed.id}
+    path = address(
+        route, **ids, user_id=admin.pk, invite_id=Invite.issue("x@example.com").public_id
+    )
+    choose(require_2fa=True)
+    for method in METHODS:
+        response = request(browser, method, path)
+        if route in TWO_FACTOR_SETUP:
+            assert response.status_code != 403, method
+        else:
+            assert response.status_code == 403, method
+            assert method == "HEAD" or response.json() == {"code": "two_factor_required"}
+        if route == "auth/logout/" and method == "POST":
+            assert response.status_code == 204
+            browser.login("admin@example.com", key)
+
+
+def bodies_for_an_admin(method: str, route: str) -> str:
+    """What the request needs so that it succeeds."""
+    return json.dumps(
+        {
+            "PATCH admin/users/<uuid:user_id>/": {"is_admin": True},
+            "POST admin/invites/": {"email": "zeynep@example.com"},
+            "PATCH admin/settings/": {"registration_mode": "closed"},
+        }.get(f"{method} {route}", {})
+    )
+
+
+@pytest.mark.parametrize(
+    ("route", "method"),
+    [(route, method) for route, methods in FOR_ADMINS.items() for method in methods.split(", ")],
+)
+@pytest.mark.usefixtures("with_email")
+def test_no_answer_to_an_admin_contains_keys_or_encrypted_data(browser, route, method):
+    key = random_base64(32)
+    admin = create_user("admin@example.com", is_admin=True, auth_key=key)
+    browser.login("admin@example.com", key)
+    user = create_user("ayse@example.com")
+    turn_on_two_factor(user)
+    new_backup_codes(user)
+    add_item(user)
+    secrets = []
+    for person in (admin, user):
+        secrets += [person.password, person.kdf_salt, person.recovery_kit.auth_key_hash]
+        for copy in person.vault.keys.all():
+            secrets += [copy.wrapped_key, copy.nonce]
+    for item in VaultItem.objects.all():
+        secrets += [item.ciphertext, item.nonce]
+    secrets += BackupCode.objects.values_list("code_hash", flat=True)
+    invite = Invite.issue("mehmet@example.com")
+    secrets += [invite.token, invite.token_hash]
+    assert len(secrets) == 2 * 3 + 2 * 2 * 2 + 2 + 10 + 2
+    assert all(len(secret) >= 16 for secret in secrets)
+
+    path = address(route, user_id=user.pk, invite_id=invite.public_id)
+    response = request(browser, method, path, body=bodies_for_an_admin(method, route))
+    assert response.status_code in {200, 201, 204}, response.text
+    # The names of the fields, too: an empty or shortened value would not be found above.
+    names = ("password", "kdf", "salt", "nonce", "cipher", "wrapped", "hash", "vault", "secret")
+    found = [text for text in (*secrets, *names) if text in response.text]
+    assert found == []
 
 
 # health/ is left out, because it only reads and has no use for a session.

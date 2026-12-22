@@ -19,6 +19,7 @@ beforeEach(() => {
   fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
   vi.mocked(checkEncryption).mockResolvedValue(0.934);
   vi.mocked(api.getAccount).mockRejectedValue(new ApiError("not_authenticated", 401));
+  vi.mocked(api.getRegistrationMode).mockResolvedValue("invite");
 });
 
 afterEach(() => {
@@ -42,6 +43,31 @@ function renderApp(path = "/status") {
 it.each(["/", "/login", "/some/old/link"])("shows the login page on %s", async (path) => {
   renderApp(path);
   expect(await screen.findByRole("heading", { name: "Giriş yap" })).toBeDefined();
+});
+
+it.each([
+  ["invite", "Hesabın yok mu? Yöneticinden bir davet linki iste."],
+  ["public", "Hesabın yok mu? Hesap oluştur"],
+  ["closed", "Şu anda yeni hesap açılamıyor."],
+] as const)("says on the login page how to get an account (%s)", async (mode, text) => {
+  vi.mocked(api.getRegistrationMode).mockResolvedValue(mode);
+  renderApp("/");
+  await vi.waitFor(() => {
+    expect(screen.getByRole("main").textContent).toMatch(new RegExp(`${text.replace("?", "\\?")}$`));
+  });
+  expect(screen.queryAllByRole("link", { name: "Hesap oluştur" })).toHaveLength(
+    mode === "public" ? 1 : 0,
+  );
+});
+
+it("shows the login page also if it does not learn who can register", async () => {
+  vi.mocked(api.getRegistrationMode).mockRejectedValue(new ApiError("network"));
+  renderApp("/");
+  await vi.waitFor(() => {
+    expect(api.getRegistrationMode).toHaveBeenCalled();
+  });
+  expect(screen.getByRole("button", { name: "Giriş yap" })).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("offers to try again if the server cannot be reached", async () => {

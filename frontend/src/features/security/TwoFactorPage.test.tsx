@@ -121,6 +121,14 @@ it("turns 2FA off with the Master Password", async () => {
   expect(reloadAccount).toHaveBeenCalledOnce();
 });
 
+it.each([
+  [false, /^If you turn it off, your Master Password alone is enough/],
+  [true, /^Two-step verification is mandatory on this server\. If you turn it off/],
+])("says what turning 2FA off means (mandatory: %s)", (mandatory, text) => {
+  render(page({ ...off, two_factor: { backup_codes_left: 9 }, two_factor_required: mandatory }));
+  expect(screen.getByText(text)).toBeDefined();
+});
+
 it("keeps 2FA on if the Master Password is wrong", async () => {
   vi.mocked(confirmPassword).mockRejectedValue(new CryptoError("decrypt"));
   render(page({ ...off, two_factor: { backup_codes_left: 9 } }));

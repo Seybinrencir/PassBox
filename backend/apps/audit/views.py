@@ -5,12 +5,16 @@ from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.accounts.models import User
 from apps.security.devices import describe
 from config.api import UuidField, validated
 
+from .history import RECEIVED, Event
 from .models import AuditLog
 
 PAGE_SIZE = 50
+# Their target is an account, whose address the admin sees next to the event.
+ABOUT_ACCOUNTS = {*RECEIVED, Event.USER_DELETED}
 
 
 class PageSerializer(serializers.Serializer):
@@ -35,12 +39,17 @@ def history(request: Request) -> Response:
     page = list(events[: PAGE_SIZE + 1])
     more = len(page) > PAGE_SIZE
     page = page[:PAGE_SIZE]
+    addresses = {}
+    if request.user.is_staff:
+        accounts = [entry.target_id for entry in page if entry.event in ABOUT_ACCOUNTS]
+        addresses = dict(User.objects.filter(pk__in=accounts).values_list("pk", "email"))
     return Response(
         {
             "events": [
                 {
                     "id": entry.id,
                     "event": entry.event,
+                    "target": addresses.get(entry.target_id),
                     "created_at": entry.created_at,
                     "ip": entry.ip,
                     **describe(entry.user_agent),
