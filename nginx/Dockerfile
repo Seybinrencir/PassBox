@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM node:26-slim AS frontend
+# The files are the same for every architecture, so this never needs an emulator.
+FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
 WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit
