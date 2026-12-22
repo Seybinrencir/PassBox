@@ -437,6 +437,8 @@ def security_headers_are_present_once(stack: Stack) -> None:
     policy = stack.request("/").header("content-security-policy") or ""
     assert "unsafe-inline" not in policy
     assert "'unsafe-eval'" not in policy
+    # frontend/e2e/csp.spec.ts tries it out in the browsers.
+    assert "require-trusted-types-for 'script'" in policy
     assert stack.request("/").header("server") == "nginx", "the version number is visible"
 
 
