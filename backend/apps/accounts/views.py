@@ -9,7 +9,7 @@ from django.middleware.csrf import get_token
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -164,13 +164,16 @@ def login(request: Request) -> Response:
 
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def logout(request: Request) -> Response:
     auth.logout(request._request)
     return Response(status=204)
 
 
 @api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def account(request: Request) -> Response:
+    """Open to users who still miss a mandatory 2FA: here the interface sees that they do."""
     user = request.user
     two_factor = None
     if confirmed_device(user):
@@ -180,6 +183,7 @@ def account(request: Request) -> Response:
             "email": user.email,
             "is_admin": user.is_staff,
             "two_factor": two_factor,
+            "two_factor_required": InstanceSettings.current().require_2fa,
             **KdfSettingsSerializer(user).data,
         }
     )

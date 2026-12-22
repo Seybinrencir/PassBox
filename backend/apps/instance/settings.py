@@ -3,12 +3,12 @@
 from django.conf import settings
 from django.db import transaction
 from rest_framework import serializers
-from rest_framework.permissions import IsAdminUser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.audit.history import Event, record
+from apps.security.permissions import ADMIN
 from apps.security.totp import confirmed_device
 from config.api import ApiError, validated
 
@@ -32,7 +32,7 @@ def settings_data(current: InstanceSettings) -> dict:
 
 
 class SettingsView(APIView):
-    permission_classes = (IsAdminUser,)
+    permission_classes = ADMIN
 
     def get(self, request: Request) -> Response:
         return Response(settings_data(InstanceSettings.current()))

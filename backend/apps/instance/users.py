@@ -8,7 +8,6 @@ from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import IsAdminUser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,6 +15,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.audit.history import Event, record_admin_action
 from apps.security.models import TotpDevice
+from apps.security.permissions import ADMIN
 from apps.security.sessions import close_sessions
 from apps.security.totp import turn_off
 from apps.vault.serializers import PageSerializer
@@ -52,7 +52,7 @@ def user_data(user: User) -> dict:
 
 
 @api_view(["GET"])
-@permission_classes([IsAdminUser])
+@permission_classes(ADMIN)
 def users(request: Request) -> Response:
     """A page of users in the order of their IDs. `next` is where the next page starts."""
     after = validated(PageSerializer, request, query=True).get("after")
@@ -84,7 +84,7 @@ def lock(user_id: uuid.UUID) -> tuple[User, bool]:
 class AccountView(APIView):
     """An endpoint under admin/users/{user_id}/."""
 
-    permission_classes = (IsAdminUser,)
+    permission_classes = ADMIN
 
     def initial(self, request: Request, *args, **kwargs) -> None:
         super().initial(request, *args, **kwargs)

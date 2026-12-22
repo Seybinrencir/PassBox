@@ -18,6 +18,7 @@ from apps.vault.models import VaultKey
 from .conftest import (
     Browser,
     account_data,
+    choose,
     create_user,
     random_base64,
     totp_code,
@@ -219,6 +220,17 @@ def test_refuses_new_keys_that_break_the_format(changes):
     assert verify(browser).status_code == 200
     assert complete(browser, new_keys() | changes).json()["code"] == "invalid"
     assert Browser().login(EMAIL, KEY).status_code == 204
+
+
+def test_recovery_works_without_a_mandatory_2fa_but_its_session_is_limited(user):
+    """The setup of 2FA needs a Master Password, which this user has forgotten."""
+    choose(require_2fa=True)
+    browser = Browser()
+    assert "vault" in verify(browser).json()
+    assert complete(browser).status_code == 204
+    assert browser.get("account/").json()["two_factor_required"] is True
+    response = browser.get("vaults/")
+    assert (response.status_code, response.json()) == (403, {"code": "two_factor_required"})
 
 
 # With email

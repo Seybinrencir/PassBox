@@ -19,8 +19,14 @@ it.each([
   "not_found",
   "own_account",
   "permission_denied",
+  "recovery_expired",
   "registration_closed",
   "too_many_requests",
+  "two_factor_expired",
+  "two_factor_not_started",
+  "two_factor_off",
+  "two_factor_on",
+  "two_factor_required",
   "vault_full",
 ])("has a text for %s from the server", (code) => {
   expect(errorText(new ApiError(code))).toBe(`error.${code}`);

@@ -1,5 +1,6 @@
 import * as api from "../../api/account";
-import { ApiError, onSessionEnd } from "../../api/client";
+import { ApiError, onRefusal } from "../../api/client";
+import { startTwoFactor, type TwoFactorSetup } from "../../api/security";
 import { deriveMasterKeys } from "../../crypto/kdf";
 import { openVault, type UnlockedVault } from "../../crypto/keys";
 import type { Kek } from "../../crypto/primitives";
@@ -13,6 +14,8 @@ export type Session =
   | { status: "loggedOut"; notice?: MessageKey }
   /** The login key was right, and the server waits for a 2FA code. */
   | { status: "twoFactor"; email: string }
+  /** 2FA is mandatory, and the server keeps the vault to itself until the user has set it up. */
+  | { status: "twoFactorSetup"; account: api.Account }
   | { status: "locked"; account: api.Account }
   | { status: "unlocked"; account: api.Account; vault: UnlockedVault };
 
@@ -27,8 +30,8 @@ export class SessionStore {
   #session: Session = { status: "loading" };
   // Goes up whenever the vault has to be closed, so that an unlock still running then is dropped.
   #closings = 0;
-  // While the server waits for the code. The vault opens with it once the code is right.
-  #waiting: { kek: Kek; timer: ReturnType<typeof setTimeout> } | null = null;
+  // While the server waits for the code, or the user sets 2FA up. The vault opens with it then.
+  #waiting: { kek: Kek; timer?: ReturnType<typeof setTimeout> } | null = null;
   #channel: BroadcastChannel | null = null;
   readonly #listeners = new Set<() => void>();
 
@@ -55,8 +58,12 @@ export class SessionStore {
     };
     window.addEventListener("pageshow", onPageShow);
     const stopFollowing = [
-      onSessionEnd(() => {
+      onRefusal("not_authenticated", () => {
         this.#end();
+      }),
+      // Also in the middle of something: an admin has made it mandatory, or reset the user's 2FA.
+      onRefusal("two_factor_required", () => {
+        void this.refresh();
       }),
       // Not told to the other tabs: the user may be working in one of them.
       startAutoLock(() => {
@@ -79,7 +86,8 @@ export class SessionStore {
     this.#set(loading);
     let session: Session;
     try {
-      session = { status: "locked", account: await api.getAccount() };
+      const account = await api.getAccount();
+      session = { status: lacksTwoFactor(account) ? "twoFactorSetup" : "locked", account };
     } catch (error) {
       const known = error instanceof ApiError && error.code === "not_authenticated";
       session = { status: known ? "loggedOut" : "unreachable" };
@@ -145,8 +153,35 @@ export class SessionStore {
     const closings = this.#closings;
     this.#tell("changed");
     const account = await api.getAccount();
+    if (closings === this.#closings && !lacksTwoFactor(account)) {
+      this.#set({ status: "unlocked", account, vault });
+    } else {
+      await this.refresh();
+    }
+  }
+
+  /**
+   * Starts the setup of a mandatory 2FA. Only the server checks the password, because it does not
+   * give out the VEK that the browser would check it with.
+   */
+  async startTwoFactorSetup(password: string): Promise<TwoFactorSetup> {
+    const session = this.#session;
+    if (session.status !== "twoFactorSetup") throw new Error("There is no 2FA to set up.");
+    const { authKey, kek } = await deriveMasterKeys(password, session.account);
+    const setup = await startTwoFactor(authKey);
+    if (this.#session === session) this.#waiting = { kek };
+    return setup;
+  }
+
+  /** Opens the vault once 2FA is on and the user has saved the backup codes. */
+  async finishTwoFactorSetup(): Promise<void> {
+    const waiting = this.#waiting;
+    if (!waiting) return;
+    const closings = this.#closings;
+    const [account, vault] = await Promise.all([api.getAccount(), openOwnVault(waiting.kek)]);
+    // The other tabs still ask for the setup.
+    this.#tell("changed");
     if (closings === this.#closings) this.#set({ status: "unlocked", account, vault });
-    else await this.refresh();
   }
 
   /** Back to the login page. The server forgets the login after five minutes by itself. */
@@ -177,7 +212,10 @@ export class SessionStore {
     if (session.status !== "unlocked" && session.status !== "locked") return;
     const account = await api.getAccount();
     // Something else may have changed the state in the meantime.
-    if (this.#session === session) this.#set({ ...session, account });
+    if (this.#session !== session) return;
+    // The user has turned a mandatory 2FA off, and the vault opens again after the next setup.
+    if (lacksTwoFactor(account)) await this.refresh();
+    else this.#set({ ...session, account });
   }
 
   /** The other tabs lock as well, because they would unlock with the old settings. */
@@ -209,6 +247,9 @@ export class SessionStore {
     this.#closings += 1;
     if (this.#session.status === "unlocked") {
       this.#set({ status: "locked", account: this.#session.account });
+    } else if (this.#session.status === "twoFactorSetup" && this.#waiting) {
+      // The page shows the secret of the app or the backup codes by now, so it starts over.
+      void this.refresh();
     }
   }
 
@@ -229,6 +270,11 @@ export class SessionStore {
       if (closings === this.#closings) this.#set({ status: "unlocked", account, vault });
       else await this.refresh();
     } catch (error) {
+      if (error instanceof ApiError && error.code === "two_factor_required") {
+        // Nothing has failed: the login goes on with the setup.
+        await this.refresh();
+        return;
+      }
       // The password was right, so the lock screen could not explain this. The login page can.
       this.#end();
       await api.logOut().catch(() => undefined);
@@ -238,9 +284,9 @@ export class SessionStore {
   }
 
   #set(session: Session): void {
-    if (session.status !== "twoFactor" && this.#waiting) {
+    if (session.status !== this.#session.status && this.#waiting) {
       clearTimeout(this.#waiting.timer);
-      // The KEK is not kept a moment longer than the login needs it.
+      // The KEK is not kept a moment longer than it is needed.
       this.#waiting = null;
     }
     this.#session = session;
@@ -250,6 +296,11 @@ export class SessionStore {
   #tell(message: TabMessage): void {
     this.#channel?.postMessage(message);
   }
+}
+
+/** Whether the user still has to set up a mandatory 2FA. */
+function lacksTwoFactor(account: api.Account): boolean {
+  return account.two_factor_required && account.two_factor === null;
 }
 
 async function openOwnVault(kek: Kek): Promise<UnlockedVault> {

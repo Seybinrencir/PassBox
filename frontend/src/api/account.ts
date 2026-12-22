@@ -7,6 +7,8 @@ export interface Account extends KdfSettings {
   is_admin: boolean;
   /** Null while two-step verification is off. */
   two_factor: { backup_codes_left: number } | null;
+  /** Whether the admin has made it mandatory for everyone. */
+  two_factor_required: boolean;
 }
 
 /** Everything that the server gets to know about a new account. */

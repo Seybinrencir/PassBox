@@ -5,7 +5,6 @@ import uuid
 from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from rest_framework.permissions import IsAdminUser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -14,6 +13,7 @@ from apps.accounts.models import Invite, User
 from apps.accounts.serializers import EmailSerializer
 from apps.accounts.tasks import send_invite_email
 from apps.audit.history import Event, record
+from apps.security.permissions import ADMIN
 from config.api import ApiError, validated
 
 from .models import InstanceSettings
@@ -31,7 +31,7 @@ def invite_data(invite: Invite) -> dict:
 
 
 class InvitesView(APIView):
-    permission_classes = (IsAdminUser,)
+    permission_classes = ADMIN
 
     def get(self, request: Request) -> Response:
         """The open ones, the newest first. A link is shown only when its invite is created."""
@@ -56,7 +56,7 @@ class InvitesView(APIView):
 
 
 class InviteView(APIView):
-    permission_classes = (IsAdminUser,)
+    permission_classes = ADMIN
 
     def initial(self, request: Request, *args, **kwargs) -> None:
         super().initial(request, *args, **kwargs)

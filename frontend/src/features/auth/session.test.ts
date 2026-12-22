@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as api from "../../api/account";
-import { ApiError } from "../../api/client";
+import { ApiError, request } from "../../api/client";
+import { startTwoFactor } from "../../api/security";
 import { CryptoError } from "../../crypto/error";
 import * as kdf from "../../crypto/kdf";
 import * as keys from "../../crypto/keys";
@@ -8,6 +9,7 @@ import type { DerivedKeys } from "../../crypto/primitives";
 import { SessionStore } from "./session";
 
 vi.mock("../../api/account");
+vi.mock("../../api/security");
 vi.mock("../../crypto/kdf");
 vi.mock("../../crypto/keys");
 
@@ -15,6 +17,7 @@ const account: api.Account = {
   email: "ayse@example.com",
   is_admin: false,
   two_factor: null,
+  two_factor_required: false,
   kdf_salt: "salt",
   kdf_params: { algorithm: "argon2id", memory_kib: 65536, iterations: 3, parallelism: 4 },
 };
@@ -34,6 +37,7 @@ afterEach(() => {
   for (const stop of stops) stop();
   stops = [];
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
 
@@ -205,6 +209,103 @@ it("opens the vault that a recovery has opened, and the other tabs ask the serve
     expect(other.getSession()).toEqual({ status: "locked", account });
   });
   expect(keys.openVault).not.toHaveBeenCalled();
+});
+
+/** The account of someone who still has to set up a mandatory 2FA. */
+const lacking: api.Account = { ...account, two_factor_required: true };
+
+it("asks for the setup of a mandatory 2FA instead of the password", async () => {
+  vi.mocked(api.getAccount).mockResolvedValue(lacking);
+  expect((await openTab()).getSession()).toEqual({ status: "twoFactorSetup", account: lacking });
+  const ready = { ...lacking, two_factor: { backup_codes_left: 10 } };
+  vi.mocked(api.getAccount).mockResolvedValue(ready);
+  expect((await openTab()).getSession()).toEqual({ status: "locked", account: ready });
+});
+
+it("goes on with the setup after a login that did not get the vault", async () => {
+  vi.mocked(api.getAccount).mockRejectedValueOnce(loggedOut).mockResolvedValue(lacking);
+  vi.mocked(api.getVault).mockRejectedValue(new ApiError("two_factor_required", 403));
+  const tab = await openTab();
+  await tab.logIn(account.email, "password");
+  expect(tab.getSession()).toEqual({ status: "twoFactorSetup", account: lacking });
+  expect(api.logOut).not.toHaveBeenCalled();
+});
+
+it("does not keep the vault of a recovery that still needs the setup", async () => {
+  vi.mocked(api.getAccount).mockRejectedValueOnce(loggedOut).mockResolvedValue(lacking);
+  const tab = await openTab();
+  await tab.recovered(vault);
+  expect(tab.getSession()).toEqual({ status: "twoFactorSetup", account: lacking });
+});
+
+it.each([
+  ["another request is refused", () => Promise.resolve()],
+  ["the user turns 2FA off", (tab: SessionStore) => tab.reloadAccount()],
+])("closes an open vault for the setup when %s", async (_name, act) => {
+  const tab = await openUnlockedTab();
+  vi.mocked(api.getAccount).mockResolvedValue(lacking);
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(new Response('{"code": "two_factor_required"}', { status: 403 })),
+  );
+  await act(tab);
+  if (tab.getSession().status === "unlocked") {
+    await expect(request("GET", "vaults/")).rejects.toThrow("two_factor_required");
+  }
+  await waitForStatus(tab, "twoFactorSetup");
+});
+
+/** A tab where the Master Password was right and the page shows the QR code. */
+async function openSetupTab(): Promise<{ tab: SessionStore; kek: object }> {
+  vi.mocked(api.getAccount).mockResolvedValue(lacking);
+  const kek = { kind: "master" };
+  vi.mocked(kdf.deriveMasterKeys).mockResolvedValue({ authKey: "key", kek } as DerivedKeys);
+  vi.mocked(startTwoFactor).mockResolvedValue({ secret: "SECRET", uri: "otpauth://" });
+  const tab = await openTab();
+  expect(await tab.startTwoFactorSetup("password")).toEqual({
+    secret: "SECRET",
+    uri: "otpauth://",
+  });
+  expect(kdf.deriveMasterKeys).toHaveBeenCalledWith("password", lacking);
+  expect(startTwoFactor).toHaveBeenCalledWith("key");
+  return { tab, kek };
+}
+
+it("opens the vault after the setup without asking for the password again", async () => {
+  const { tab, kek } = await openSetupTab();
+  const other = await openTab();
+  const ready = { ...lacking, two_factor: { backup_codes_left: 10 } };
+  vi.mocked(api.getAccount).mockRejectedValueOnce(new ApiError("network")).mockResolvedValue(ready);
+  await expect(tab.finishTwoFactorSetup()).rejects.toThrow("network");
+  // The page still shows the backup codes, and the user can try again.
+  expect(tab.getSession().status).toBe("twoFactorSetup");
+
+  await tab.finishTwoFactorSetup();
+  expect(keys.openVault).toHaveBeenLastCalledWith("vault", {}, kek);
+  expect(tab.getSession()).toEqual({ status: "unlocked", account: ready, vault });
+  await vi.waitFor(() => {
+    expect(other.getSession()).toEqual({ status: "locked", account: ready });
+  });
+});
+
+it("keeps no key if the server refuses the password of the setup", async () => {
+  vi.mocked(api.getAccount).mockResolvedValue(lacking);
+  vi.mocked(startTwoFactor).mockRejectedValue(new ApiError("invalid_credentials", 400));
+  const tab = await openTab();
+  await expect(tab.startTwoFactorSetup("wrong")).rejects.toThrow("invalid_credentials");
+  await tab.finishTwoFactorSetup();
+  expect(api.getVault).not.toHaveBeenCalled();
+});
+
+it("starts the setup over, without the key, when the page was left", async () => {
+  const { tab } = await openSetupTab();
+  const seen: string[] = [];
+  tab.subscribe(() => seen.push(tab.getSession().status));
+  window.dispatchEvent(new Event("pagehide"));
+  await waitForStatus(tab, "twoFactorSetup");
+  // In between, the page and the secret on it were gone.
+  expect(seen).toEqual(["loading", "twoFactorSetup"]);
+  await tab.finishTwoFactorSetup();
+  expect(api.getVault).not.toHaveBeenCalled();
 });
 
 it("stays locked with a wrong password", async () => {

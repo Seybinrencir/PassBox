@@ -208,6 +208,8 @@ An invite cannot be created for a registered address. A new invite replaces the 
 
 The admin can make 2FA mandatory. The session of a user without 2FA then gets only what the setup needs, not even the encrypted VEK: the interface asks them to set 2FA up, and opens the vault after that. This holds for sessions that are already open as well. The admin has to turn on their own 2FA first. Users can still turn 2FA off, for example to move to a new phone, but then have to set it up again before the vault opens.
 
+Since the browser has no VEK to check the Master Password with during that setup, only the server checks it. The browser keeps the KEK until the backup codes are saved, so that the vault opens right after that, and drops it together with what the setup shows after 15 minutes without activity. Recovery is the one exception: it gives out the recovery copy of the VEK also without 2FA, because the user needs a new Master Password before they can set 2FA up. The session that it opens is limited like any other.
+
 ### Confirming with the Master Password
 
 Turning 2FA on or off and renewing the Recovery Key need the Master Password again, besides the open session. The browser first checks it by opening the VEK, then sends the login key derived from it; the server verifies it like a login, so wrong ones count toward the lockout. A session left open on an unlocked device is then not enough to lock the owner out with someone else's authenticator, to turn 2FA off or to get a Recovery Key of one's own.
@@ -483,7 +485,7 @@ Exit tests:
 - [ ] A normal user gets 403 on every admin endpoint.
 - [ ] Admin responses contain no encrypted data, wrapped key or KDF field.
 - [ ] The last admin cannot remove their own admin rights and cannot delete their account.
-- [ ] If 2FA is mandatory, the encrypted VEK is not given out to a user without 2FA, not even in a session that was already open.
+- [ ] If 2FA is mandatory, no session of a user without 2FA gets the encrypted VEK, not even one that was already open.
 - [ ] In closed mode nobody can register, and in public mode the answer does not tell whether an address is registered.
 
 ### Phase 7: Release
@@ -572,4 +574,4 @@ The following were not in the first text of the plan; they were worked into the 
 - Item IDs that are unique only within their vault, so an ID that another vault uses is neither refused nor revealed; the current item in the 409 answer; a search that ignores accents
 - The QR code drawn in the browser with uqr; the TOTP key in its own `secrets/totp_key` file; the Master Password asked for again to turn 2FA on or off and to renew the Recovery Key; a new device being a browser and operating system family that the account has not used before
 - The browser keeping the KEK only while the server waits for the 2FA code; `web` refusing to start without `secrets/totp_key`; the other tabs locking after a password change; the limits of the emailed recovery code; the recovery copy of the VEK given out only after every check; a zxcvbn score under 3 counting as weak in the password report
-- The last active admin protected from every admin, not only from themselves; the token of an invite derived from its ID, so that the worker can send the link; closed mode also stopping open invites, except those of `create_admin_invite`; the limits of public registration; mandatory 2FA enforced by the server, also in open sessions, and only by an admin who uses 2FA themselves; admins not resetting their own 2FA; both histories showing what an admin did; used registrations and recovery codes that count toward the limits of their address until they would have expired
+- The last active admin protected from every admin, not only from themselves; the token of an invite derived from its ID, so that the worker can send the link; closed mode also stopping open invites, except those of `create_admin_invite`; the limits of public registration; mandatory 2FA enforced by the server, also in open sessions but not during a recovery, and only by an admin who uses 2FA themselves; admins not resetting their own 2FA; both histories showing what an admin did; used registrations and recovery codes that count toward the limits of their address until they would have expired

@@ -18,6 +18,7 @@ from apps.vault.models import VaultItem
 
 from .conftest import (
     Browser,
+    choose,
     create_user,
     item_data,
     random_base64,
@@ -66,6 +67,8 @@ FOR_ADMINS = {
     "admin/invites/<uuid:invite_id>/": "DELETE",
     "admin/settings/": "GET, PATCH",
 }
+# What a user without 2FA still gets while it is mandatory: the setup, and the way out.
+TWO_FACTOR_SETUP = {"auth/logout/", "account/", "account/2fa/", "account/2fa/confirm/"}
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
 
@@ -144,6 +147,32 @@ def test_an_id_that_does_not_exist_is_not_found_for_an_admin(browser, route, met
     response = request(browser, method, address(route))
     assert response.status_code == 404
     assert method == "HEAD" or response.json() == {"code": "not_found"}
+
+
+@pytest.mark.parametrize("route", [*FOR_USERS, *FOR_OWNERS, *FOR_ADMINS])
+def test_while_2fa_is_mandatory_a_session_without_it_gets_only_the_setup(browser, route):
+    """Also an admin, and also a session that was open before."""
+    key = random_base64(32)
+    admin = create_user("admin@example.com", is_admin=True, auth_key=key)
+    item = add_item(admin)
+    browser.login("admin@example.com", key)
+    listed = UserSession.objects.get(user=admin)
+    # Everything behind these addresses belongs to the admin, so nothing else can refuse it.
+    ids = {"vault_id": admin.vault.id, "item_id": item.id, "session_id": listed.id}
+    path = address(
+        route, **ids, user_id=admin.pk, invite_id=Invite.issue("x@example.com").public_id
+    )
+    choose(require_2fa=True)
+    for method in METHODS:
+        response = request(browser, method, path)
+        if route in TWO_FACTOR_SETUP:
+            assert response.status_code != 403, method
+        else:
+            assert response.status_code == 403, method
+            assert method == "HEAD" or response.json() == {"code": "two_factor_required"}
+        if route == "auth/logout/" and method == "POST":
+            assert response.status_code == 204
+            browser.login("admin@example.com", key)
 
 
 def bodies_for_an_admin(method: str, route: str) -> str:

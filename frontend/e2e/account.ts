@@ -22,13 +22,19 @@ export async function chooseKeys(page: Page): Promise<string> {
   return recoveryKey;
 }
 
-/** Ends on the open vault and returns the Recovery Key. */
-export async function register(page: Page, link: string, email: string): Promise<string> {
+/** Creates the account and returns the Recovery Key. */
+export async function createAccount(page: Page, link: string, email: string): Promise<string> {
   const recoveryKey = await prepareRegistration(page, link);
   if (sendsEmail) {
     await page.getByLabel("Verification code").fill(await readCode(email));
     await page.getByRole("button", { name: "Verify" }).click();
   }
+  return recoveryKey;
+}
+
+/** Ends on the open vault and returns the Recovery Key. */
+export async function register(page: Page, link: string, email: string): Promise<string> {
+  const recoveryKey = await createAccount(page, link, email);
   await expectOpenVault(page);
   return recoveryKey;
 }
@@ -72,10 +78,13 @@ export async function invite(page: Page, email: string): Promise<string> {
   return page.getByText(/\/register#\w+$/).innerText();
 }
 
-/** On the page that turns 2FA on: what the user and their authenticator app do. */
-export async function turnOnTwoFactor(
-  page: Page,
-): Promise<{ secret: string; backupCodes: string[] }> {
+interface TwoFactor {
+  secret: string;
+  backupCodes: string[];
+}
+
+/** On the page that sets 2FA up: what the user and their authenticator app do. */
+export async function setUpTwoFactor(page: Page): Promise<TwoFactor> {
   await page.getByLabel("Master Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
@@ -96,6 +105,12 @@ export async function turnOnTwoFactor(
   }
   await page.getByLabel("I have saved my backup codes").check();
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("status")).toHaveText(/^Two-step verification is on\./);
   return { secret, backupCodes };
+}
+
+/** The same in the security settings, where the page says at the end that 2FA is on. */
+export async function turnOnTwoFactor(page: Page): Promise<TwoFactor> {
+  const twoFactor = await setUpTwoFactor(page);
+  await expect(page.getByRole("status")).toHaveText(/^Two-step verification is on\./);
+  return twoFactor;
 }

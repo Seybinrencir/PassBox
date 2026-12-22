@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Account } from "../../api/account";
 import * as api from "../../api/admin";
 import { ApiError } from "../../api/client";
 import { I18nProvider } from "../../i18n/I18nProvider";
@@ -8,7 +9,12 @@ import { SettingsPage } from "./SettingsPage";
 
 vi.mock("../../api/admin");
 
-const settings: api.InstanceSettings = { registration_mode: "invite", email: true };
+const settings: api.InstanceSettings = {
+  registration_mode: "invite",
+  require_2fa: false,
+  email: true,
+};
+const admin = { is_admin: true, two_factor: { backup_codes_left: 10 } } as Account;
 
 beforeEach(() => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["en"]);
@@ -23,11 +29,11 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function show() {
+async function show(account = admin) {
   render(
     <I18nProvider>
       <MemoryRouter>
-        <SettingsPage />
+        <SettingsPage account={account} />
       </MemoryRouter>
     </I18nProvider>,
   );
@@ -48,7 +54,10 @@ it("shows who can register and changes it", async () => {
   fireEvent.click(choice("Everyone"));
   save();
   expect(await screen.findByText("The settings were saved.")).toBeDefined();
-  expect(api.changeSettings).toHaveBeenCalledExactlyOnceWith({ registration_mode: "public" });
+  expect(api.changeSettings).toHaveBeenCalledExactlyOnceWith({
+    registration_mode: "public",
+    require_2fa: false,
+  });
   expect(choice("Everyone").checked).toBe(true);
 
   // The next choice has not been saved yet.
@@ -65,7 +74,8 @@ it("does not offer public registration without email", async () => {
 });
 
 it("explains what public registration misses after email was removed from the server", async () => {
-  vi.mocked(api.getSettings).mockResolvedValue({ registration_mode: "public", email: false });
+  const chosen = { ...settings, registration_mode: "public", email: false } as const;
+  vi.mocked(api.getSettings).mockResolvedValue(chosen);
   vi.mocked(api.changeSettings).mockRejectedValue(new ApiError("email_not_set_up", 409));
   await show();
   expect(choice("Everyone").checked).toBe(true);
@@ -73,4 +83,36 @@ it("explains what public registration misses after email was removed from the se
   save();
   expect((await screen.findByRole("alert")).textContent).toBe("Email is not set up on this server.");
   expect(screen.queryByText("The settings were saved.")).toBeNull();
+});
+
+it("makes 2FA mandatory and optional again", async () => {
+  await show();
+  const mandatory = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Mandatory for everyone",
+  });
+  expect(mandatory.checked).toBe(false);
+  for (const chosen of [true, false]) {
+    fireEvent.click(mandatory);
+    expect(screen.queryByText("The settings were saved.")).toBeNull();
+    save();
+    await screen.findByText("The settings were saved.");
+    expect(api.changeSettings).toHaveBeenLastCalledWith({
+      registration_mode: "invite",
+      require_2fa: chosen,
+    });
+  }
+});
+
+it("asks admins to use 2FA themselves before they can make it mandatory", async () => {
+  await show({ ...admin, two_factor: null });
+  expect(screen.getByRole<HTMLInputElement>("checkbox").disabled).toBe(true);
+  expect(screen.getByRole("link", { name: "Turn on two-step verification" })).toBeDefined();
+  // The rest of the form still works.
+  fireEvent.click(choice("Nobody"));
+  save();
+  await screen.findByText("The settings were saved.");
+  expect(api.changeSettings).toHaveBeenCalledWith({
+    registration_mode: "closed",
+    require_2fa: false,
+  });
 });

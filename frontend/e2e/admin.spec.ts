@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   chooseKeys,
+  createAccount,
   expectOpenVault,
   invite,
   logIn,
@@ -8,6 +9,7 @@ import {
   openSecurity,
   password,
   register,
+  setUpTwoFactor,
   turnOnTwoFactor,
 } from "./account";
 import {
@@ -197,6 +199,57 @@ test("in public mode, anyone registers with an address that they confirm", async
   await theirs.getByRole("button", { name: "Verify" }).click();
   await expectOpenVault(theirs);
   await expect(theirs.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+  await theirs.context().close();
+});
+
+test("while 2FA is mandatory, the vault opens only after its setup", async ({ browser, page }) => {
+  // Three setups, each with the Master Password.
+  test.slow();
+  const { theirs } = await registerBoth(page, browser);
+  const late = newEmail("late");
+  const lateLink = await invite(page, late);
+
+  // Admins start with themselves.
+  await openAdmin(page, "Change settings");
+  const mandatory = page.getByRole("checkbox", { name: "Mandatory for everyone" });
+  await expect(mandatory).toBeDisabled();
+  await page.getByRole("link", { name: "Turn on two-step verification" }).click();
+  await turnOnTwoFactor(page);
+  await openAdmin(page, "Change settings");
+  await mandatory.check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("The settings were saved.")).toBeVisible();
+
+  // The session that was already open does not get the encrypted VEK any more.
+  const answer = await theirs.evaluate(async () => {
+    const response = await fetch("/api/v1/vaults/");
+    return [response.status, await response.json()] as [number, unknown];
+  });
+  expect(answer).toEqual([403, { code: "two_factor_required" }]);
+  // Their next step leads to the setup, and from there back into the vault.
+  await openSecurity(theirs, "Show the history");
+  await expect(theirs.getByText("On this server, everyone uses two-step")).toBeVisible();
+  await expect(theirs.getByRole("link", { name: "Security", exact: true })).toHaveCount(0);
+  await setUpTwoFactor(theirs);
+  await expect(theirs.getByRole("listitem").first()).toContainText(
+    "Two-step verification turned on",
+  );
+
+  // Turning it off, for example for a new phone, does not get around it.
+  await openSecurity(theirs, "Manage two-step verification");
+  await expect(theirs.getByText("mandatory on this server")).toBeVisible();
+  await theirs.getByLabel("Master Password", { exact: true }).fill(password);
+  await theirs.getByRole("button", { name: "Turn off" }).click();
+  await expect(theirs.getByText("On this server, everyone uses two-step")).toBeVisible();
+  await theirs.reload();
+  await expect(theirs.getByText("On this server, everyone uses two-step")).toBeVisible();
+  await theirs.getByRole("button", { name: "Log out" }).click();
+
+  // Someone new gets there right after the registration.
+  await createAccount(theirs, lateLink, late);
+  await expect(theirs.getByText(`You are logged in as ${late}. On this server`)).toBeVisible();
+  await setUpTwoFactor(theirs);
+  await expectOpenVault(theirs);
   await theirs.context().close();
 });
 

@@ -8,7 +8,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -212,6 +212,7 @@ def change_password(request: Request) -> Response:
 
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def start_two_factor(request: Request) -> Response:
     """Needs the Master Password: an open session alone must not be enough to tie the account to
     someone else's authenticator app."""
@@ -225,6 +226,7 @@ def start_two_factor(request: Request) -> Response:
 
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def confirm_two_factor(request: Request) -> Response:
     """2FA is on once a code of the app is right, so a mistyped secret cannot lock the user out."""
     code = validated(CodeSerializer, request)["code"]

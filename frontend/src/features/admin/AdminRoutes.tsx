@@ -12,7 +12,7 @@ export function AdminRoutes({ account }: { account: Account }) {
       <Route index element={<AdminPage />} />
       <Route path="users/*" element={<UsersPage own={account.email} />} />
       <Route path="invites" element={<InvitesPage />} />
-      <Route path="settings" element={<SettingsPage />} />
+      <Route path="settings" element={<SettingsPage account={account} />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
   );

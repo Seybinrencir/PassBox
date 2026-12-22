@@ -80,6 +80,7 @@ export async function cancelInvite(id: string): Promise<void> {
 
 export interface InstanceSettings {
   registration_mode: RegistrationMode;
+  require_2fa: boolean;
   /** Whether PassBox can send email. Public registration needs it. */
   email: boolean;
 }

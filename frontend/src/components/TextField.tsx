@@ -92,17 +92,19 @@ export function CheckboxField({
   );
 }
 
-/** One of several choices. The hint says what it means. */
-export function RadioField({
+/** A choice with a hint that says what it means. */
+export function ChoiceField({
   label,
   hint,
   ...input
-}: Labelled & Omit<ComponentProps<"input">, "type" | "id" | "className">) {
+}: Labelled & { type: "checkbox" | "radio" } & Omit<
+    ComponentProps<"input">,
+    "type" | "id" | "className"
+  >) {
   const id = useId();
   return (
     <div className="flex gap-3">
       <input
-        type="radio"
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
         className="mt-0.5 size-5 shrink-0 accent-accent"
