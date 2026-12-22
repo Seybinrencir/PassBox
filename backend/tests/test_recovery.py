@@ -252,7 +252,6 @@ class TestWithEmail:
         response = verify(browser, random_base64(32), verification=verification, code=code)
         assert response.json() == {"code": "invalid_credentials"}
         assert "vault" in verify(browser, verification=verification, code=code).json()
-        assert not EmailCode.objects.exists()
 
         with django_capture_on_commit_callbacks(execute=True):
             assert complete(browser).status_code == 204
@@ -356,3 +355,17 @@ class TestWithEmail:
         ]
         for secret in secrets:
             assert secret not in caplog.text
+
+    def test_a_recovery_does_not_free_a_place(self, user, mailoutbox):
+        """Otherwise a stranger who fills the places would see that the address has an account:
+        only the code of a registered address can be used before it expires."""
+        for _code in range(EmailCode.MAX_PER_ADDRESS):
+            started = Browser().post("auth/recovery/start/", {"email": EMAIL}).json()
+        browser = Browser()
+        code = code_in(mailoutbox)
+        assert verify(browser, **started, code=code).status_code == 200
+        stranger = Browser().post("auth/recovery/start/", {"email": EMAIL})
+        assert (stranger.status_code, stranger.json()) == (429, {"code": "too_many_requests"})
+        # The code itself is used up.
+        again = verify(Browser(), **started, code=code)
+        assert (again.status_code, again.json()) == (400, {"code": "code_expired"})

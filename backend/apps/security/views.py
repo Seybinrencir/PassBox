@@ -141,7 +141,9 @@ def recovery_verify(request: Request) -> Response:
         if used == "backup":
             record(request, user, Event.BACKUP_CODE_USED)
     if email_code is not None:
-        email_code.delete()
+        # Used up, but it goes on counting for its address until it expires. If it disappeared, a
+        # place that becomes free too early would tell a stranger that the address has an account.
+        EmailCode.objects.filter(pk=email_code.pk).update(attempts=EmailCode.MAX_ATTEMPTS)
     begin_recovery(original, kit)
     copy = VaultKey.objects.get(vault__owner=user, kind=VaultKey.Kind.RECOVERY)
     return Response(
