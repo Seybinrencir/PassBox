@@ -30,6 +30,8 @@ case "$PASSBOX_HOST" in
 esac
 
 if [ ! -s ca.crt ]; then
+    # The devices show this name. It can have 64 characters, and a domain name can be longer.
+    ca_name=$(printf 'PassBox %.56s' "$PASSBOX_HOST")
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 \
         -keyout ca.key -out ca.crt.new -config /dev/stdin <<CONFIG
 [req]
@@ -37,7 +39,7 @@ prompt = no
 distinguished_name = name
 x509_extensions = extensions
 [name]
-CN = PassBox $PASSBOX_HOST
+CN = $ca_name
 [extensions]
 basicConstraints = critical, CA:TRUE, pathlen:0
 keyUsage = critical, keyCertSign
