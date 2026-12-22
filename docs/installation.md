@@ -21,7 +21,7 @@ You need:
 
 - a Linux server with an amd64 or arm64 processor,
 - Docker Engine 25 or newer with the Compose plugin,
-- about 450 MB of free memory.
+- about 500 MB of free memory.
 
 You do not need a domain name. The IP address of the server is enough, also in a home network.
 
@@ -40,6 +40,8 @@ docker compose up -d
 - the folder `secrets/` with the passwords and keys of this installation.
 
 If port 443 is taken, add another port at the end: `sh scripts/setup.sh 203.0.113.10 8443`. Open that port in the firewall of the server too. PassBox is then at `https://203.0.113.10:8443`.
+
+The first start takes a few minutes. If Docker answers `denied` for the images, this version is not published yet, and Docker builds it from the source.
 
 `docker compose ps` shows when all six services are `healthy`. After a change in `.env`, run `docker compose up -d` again.
 
@@ -164,7 +166,7 @@ If the server is lost:
 3. `docker compose up -d`
 4. `sh scripts/restore.sh`, then again with the name of the newest backup.
 
-Try this once before you need it, on another computer and with the address of that computer in `PASSBOX_HOST`. PassBox deletes only the backups of its own address, so the trial does no harm to the real ones.
+Try this once before you need it, on another computer. In the `.env` there, write the address of that computer to `PASSBOX_HOST` and `own` to `PASSBOX_TLS`. PassBox deletes only the backups of its own address, so the trial does no harm to the real ones.
 
 ### Protecting the copies
 
@@ -194,7 +196,23 @@ New versions are announced under [Releases](https://github.com/Seybinrencir/Pass
 
 `/api/v1/health/` answers with the status 200 as long as PassBox, its database and its queue work, and with 503 if not. It needs no login. Let a program on another machine ask it every minute, for example [PulseWatch](https://github.com/Seybinrencir/PulseWatch) or Uptime Kuma.
 
-If PassBox has its own certificate, that program has to trust the CA from [above](#passboxs-own-certificate). For programs that are written in Python, such as PulseWatch, put the CA and the certificates that it trusts otherwise into one file, and write the path of the file to the environment variable `SSL_CERT_FILE`.
+If PassBox has its own certificate, that program has to trust the CA from [above](#passboxs-own-certificate). For PulseWatch, put the file `passbox-ca.crt` into its folder and add it to the list of the CAs that it trusts already:
+
+```bash
+docker compose exec -T worker python -c 'import certifi; print(certifi.contents())' > ca.pem
+cat passbox-ca.crt >> ca.pem
+```
+
+Then create the file `compose.override.yaml` there, and run `docker compose up -d`:
+
+```yaml
+services:
+  worker:
+    environment:
+      SSL_CERT_FILE: /ca.pem
+    volumes:
+      - ./ca.pem:/ca.pem:ro
+```
 
 ## Administration
 
