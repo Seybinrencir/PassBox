@@ -4,7 +4,7 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 7 (Release) has not started.** It starts when the project owner approves it.
+**Phase 7 (Release) is in progress.** The project owner approved starting it on 2026-12-22 and decided that the copies of the backups go to Backblaze B2 or Cloudflare R2, whichever the admin of an installation chooses. The other details that were written into the plan for it wait for their approval.
 
 Phase 6 (Admin panel) was completed on 2026-12-22. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An update from Phase 5 was tried out with a real installation: open sessions, accounts and invite links go on working.
 
@@ -28,7 +28,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
 | 5. Account security | 2FA, password change, recovery and session management work | Done (2026-12-21) |
 | 6. Admin panel | The admin manages users, invites and the system status | Done (2026-12-22) |
-| 7. Release | Backups, hardening, documents and security tests are complete | Not started |
+| 7. Release | Backups, hardening, documents and security tests are complete | In progress |
 
 The encryption engine comes before the account system, because registration and login also use the keys derived from the Master Password.
 
@@ -90,8 +90,11 @@ Browser (React interface and encryption module; the password and the unencrypted
 | `beat` | Celery Beat: scheduled tasks | `data` | No |
 | `db` | PostgreSQL: accounts and encrypted items | `data` | No |
 | `redis` | Task queue and cache; writes nothing to disk | `data` | No |
+| `certificate` | Creates the certificate of the `own` mode and ends before `nginx` starts | None | No |
 
 The `app` and `data` networks are defined as `internal`.
+
+The six services run as a non-root user, with a read-only file system, without capabilities and without a way to get new ones. What they write goes to a volume or stays in memory. `certificate` is the only container that starts as root: nobody else can read the key of the CA then, not even `nginx`, which is the one that talks to the internet. It has no network, and the only capability it keeps is changing the owner of a file.
 
 ### Address and HTTPS
 
@@ -120,8 +123,10 @@ PassBox works only over HTTPS, because browsers disable Web Crypto on insecure c
 | Validation in the browser | Zod 4.6, zxcvbn-ts 4.3 | Item schemas and password strength |
 | QR code | uqr 0.1 | Turns the 2FA setup address into a QR code, which React draws as SVG elements without `innerHTML`; it has no dependencies |
 | Proxy | Nginx 1.30 and the official ACME module | No separate certbot needed |
+| Backups | pg_dump 17, age, boto3 1.45 | `pg_dump` and `age` come with Debian. B2 and R2 both speak the S3 protocol, so boto3 is enough for the two |
 | Tests | pytest, Vitest 5.1, Playwright 1.66 | Backend, encryption module, end-to-end flows |
 | Packages and build | uv, npm, Docker Compose, GitHub Actions | The lock files are in the repository |
+| Release | cosign 3, pip-audit 2.10, Trivy 0.77, OWASP ZAP 2.17 | Run only in GitHub Actions, no installation needs them |
 
 A package is added in the phase that first uses it, not before. npm install scripts are off (`frontend/.npmrc`).
 
@@ -142,7 +147,7 @@ PassBox/
 │   ├── src/api/
 │   └── e2e/
 ├── nginx/
-├── scripts/                    setup.sh, smoke_test.py, backup.sh, restore.sh
+├── scripts/                    setup.sh, backup.sh, restore.sh, smoke_test.py
 ├── docs/                       architecture, security, crypto, installation
 ├── docker-compose.yml
 ├── docker-compose.dev.yml
@@ -245,6 +250,17 @@ Every login adds a session to the user's list, with the browser, the operating s
 
 The security history keeps logins and changes to the account for 180 days, without content. A login counts as a new device if no earlier event of the account came from the same browser and operating system family; the version number is ignored. If email is set up, the user also gets an email about a new device, a password change, a recovery and 2FA being turned off, also when an admin reset it.
 
+### Backups
+
+1. Once a day after 02:00 UTC, `worker` saves the database with `pg_dump` and encrypts it with `age` before anything reaches the disk. `beat` asks every hour whether the backup of the day is still missing, so a server that was switched off or a storage that did not answer catches up.
+2. A backup stays on the server, in the `backups` volume, and is copied to a bucket at Backblaze B2 or Cloudflare R2. The admin chooses one of the two. The copy is optional, but without it the panel says that the backups are lost together with the server.
+3. In both places, the newest backup of each of the last 7 days and of each of the last 4 weeks is kept. Older ones are deleted, but never before a new one is complete. B2 only hides a deleted file and keeps its old versions, so PassBox deletes those as well. Files with other names are left alone.
+4. The server has only the public key. `scripts/backup.sh setup` creates the key pair and shows the private key once. It is needed only to restore a backup, and is neither stored nor logged then.
+5. Sessions are not in a backup. A session that was closed later would come back to life with it, and the file would contain cookies that still work.
+6. `scripts/restore.sh` replaces the whole database in a single transaction. If the key is wrong or the file is damaged, the old data stays.
+
+The `.env` file and the `secrets/` folder are not in the backup, because one stolen file would then be enough for everything. The documents say that they must be stored separately: without `secrets/totp_key`, users with 2FA need a backup code after the restore.
+
 ### Limits of the model
 
 - The person who runs the server can change the interface code and steal passwords that are typed from then on. The README says this plainly, and releases are signed.
@@ -260,6 +276,9 @@ The security history keeps logins and changes to the account for 180 days, witho
 - If `secrets/totp_key` is lost, the codes of the authenticator apps stop working; users need a backup code, or the admin resets their 2FA.
 - After a 2FA reset, and as long as a user has not set up a mandatory 2FA, the Master Password alone is enough to log in and to set 2FA up.
 - In public mode, everyone with a mailbox can store 5,000 items of 64 KB, about 300 MB. A few hundred accounts are enough to fill the disk of a small server. The system status warns when less than a tenth of it is free.
+- Whoever controls the server can also delete the copies of the backups, because PassBox deletes the old ones with the same key.
+- A restored backup brings back the state of its day. A Master Password, a Recovery Key or a 2FA backup code that was replaced or used later is valid again, and a deleted account is back.
+- If the private key of the backups is lost, nobody can open them. New ones can be made with a new key.
 - The browser and the operating system come from the User-Agent header, which anyone can change. The new device alert does not catch someone who imitates the owner's browser.
 - PassBox clears a copied secret from the clipboard only while its page is open. Firefox and Safari let a page write to the clipboard only right after a click or a key press, so there the secret is cleared at the first one after the 30 seconds. The clipboard history of the system, such as Windows' Win+V or a phone keyboard, can keep a copy.
 
@@ -296,7 +315,7 @@ Fourteen tables are spread over five Django apps. The name, type and folder of a
 | vault | `VaultItem` | id (UUID), vault, ciphertext, nonce, version, revision, updated_at | Folders are encrypted items here too. The browser creates the ID, which is unique only within its vault: the primary key is the vault and the ID |
 | audit | `AuditLog` | id (UUID), user, event, target_id, ip, user_agent, created_at | No content is written; deleted after 180 days |
 | instance | `InstanceSettings` | registration_mode, require_2fa | A single row; without it, the defaults apply |
-| instance | `BackupRun` | started_at, finished_at, status, size_bytes | Status of the last backup in the panel |
+| instance | `BackupRun` | started_at, finished_at, status, size_bytes, copied_to, problem, detail | What the panel says about the last backup; `problem` is a code, `detail` is the answer of the storage. Deleted after 180 days |
 
 - `revision` increases by one with every change and keeps two devices from overwriting each other's changes.
 - `version` holds the encryption format; if the algorithm changes, old items can still be read.
@@ -338,7 +357,7 @@ All endpoints are under `/api/v1/`. Those outside `auth/` and `health/` need an 
 | Admin | `admin/invites/` | GET, POST | Lists the open invites or creates one |
 | Admin | `admin/invites/{id}/` | DELETE | Cancels the invite |
 | Admin | `admin/settings/` | GET, PATCH | Registration mode and mandatory 2FA |
-| Admin | `admin/health/` | GET | Status of the services and the last backup |
+| Admin | `admin/health/` | GET | Status of the services, the disk and the last backup |
 | Admin | `admin/test-email/` | POST | Sends a test email to the admin's own address and says what went wrong |
 | System | `health/` | GET | Docker health check and external monitoring |
 
@@ -496,17 +515,17 @@ Exit tests:
 
 Result: someone else can install PassBox just by following the README.
 
-- [ ] Containers run as a non-root user, with a read-only file system and without extra privileges
-- [ ] Trusted Types in the CSP; this needs a policy for the worker address
-- [ ] Daily `pg_dump`, encryption with `age`, a copy outside the server; 7 daily and 4 weekly backups
+- [ ] Containers run as a non-root user, with a read-only file system and without extra privileges. Only `certificate` starts as root
+- [ ] Trusted Types in the CSP: the browser refuses every text that would become HTML or code. The only policy lets the addresses of PassBox's own workers through
+- [ ] Daily `pg_dump`, encryption with `age`, a copy at Backblaze B2 or Cloudflare R2; 7 daily and 4 weekly backups. The panel shows the last one, and what went wrong if one failed
 - [ ] The private key that opens the backup is not kept on the server; the documents say that the `secrets/` files must be stored separately
-- [ ] `restore.sh` and the update steps
-- [ ] pip-audit, npm audit and Trivy scans in CI
-- [ ] Tagged releases, images signed with cosign
-- [ ] README, installation, security and architecture documents with screenshots
+- [ ] `backup.sh`, which sets the backups up and makes one at any time; `restore.sh` and the update steps
+- [ ] pip-audit, npm audit, Trivy and OWASP ZAP in CI, also once a week without a change
+- [ ] Tagged releases: images for amd64 and arm64, signed with cosign and published only after every test has passed for that version
+- [ ] README, installation, security and architecture documents with screenshots. The README has only what somebody needs to install PassBox and to use it
 - [ ] The `/api/v1/health/` address in PulseWatch, to monitor our own installation
 
-Files: `scripts/backup.sh`, `scripts/restore.sh`, `SECURITY.md`, `docs/`, `.github/workflows/release.yml`
+Files: `docker-compose.yml`, `nginx/`, `backend/apps/instance/`, `frontend/src/trustedTypes.ts`, `frontend/src/features/admin/`, `frontend/e2e/backup.spec.ts`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/smoke_test.py`, `SECURITY.md`, `docs/`, `.github/workflows/`
 
 Exit tests:
 
@@ -549,6 +568,14 @@ python scripts/smoke_test.py
 
 `smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode, runs the browser tests with and without email, and removes everything it installed.
 
+### Releases
+
+The version is in `docker-compose.yml`, `backend/pyproject.toml` and `frontend/package.json`. A change to the code after a release gets a new version in the same pull request. As long as a version is not published, `docker compose up` does not find its images and builds them from the source.
+
+The project owner publishes a version by pushing its tag, for example `v0.1.0`, on `main`. `release.yml` then runs all tests once more, builds the images for amd64 and arm64, pushes them to the GitHub registry, signs them and creates the release. After the first release, the two packages have to be made public once in the settings of GitHub.
+
+Versions stay below 1.0.0 until a security expert has reviewed PassBox (see "Before storing other people's passwords").
+
 ## Code rules
 
 - Everything in the repository is in English: identifiers, comments, documents, script output, test names, branch names, commit messages and pull requests. Turkish appears only in text for Turkish-speaking users, such as `frontend/src/i18n/tr.json`, and in test data. Commits and pull requests from before this rule (2026-12-20) stay in Turkish.
@@ -579,3 +606,4 @@ The following were not in the first text of the plan; they were worked into the 
 - The QR code drawn in the browser with uqr; the TOTP key in its own `secrets/totp_key` file; the Master Password asked for again to turn 2FA on or off and to renew the Recovery Key; a new device being a browser and operating system family that the account has not used before
 - The browser keeping the KEK only while the server waits for the 2FA code; `web` refusing to start without `secrets/totp_key`; the other tabs locking after a password change; the limits of the emailed recovery code; the recovery copy of the VEK given out only after every check; a zxcvbn score under 3 counting as weak in the password report
 - The last active admin protected from every admin, not only from themselves; the token of an invite derived from its ID, so that the worker can send the link; closed mode also stopping open invites, except those of `create_admin_invite`; the limits of public registration; mandatory 2FA enforced by the server, also in open sessions but not during a recovery, and only by an admin who uses 2FA themselves; admins not resetting their own 2FA; both histories showing what an admin did; used registrations and recovery codes that count toward the limits of their address until they would have expired; the answer of the mail server shown to the admin after a failed test email
+- Backblaze B2 and Cloudflare R2 for the copies of the backups, chosen by the admin; the backup of the day made up for within the hour if the server was off; sessions left out of the backups; the old versions that B2 keeps deleted as well; the reason of a failed backup shown in the panel; `certificate`, which keeps the key of the CA away from `nginx`; images for amd64 and arm64; versions below 1.0.0 until the review by a security expert
