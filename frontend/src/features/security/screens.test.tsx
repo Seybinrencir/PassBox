@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Account } from "../../api/account";
 import { ApiError } from "../../api/client";
 import * as api from "../../api/security";
 import { I18nProvider } from "../../i18n/I18nProvider";
-import type { Account } from "../../api/account";
 import { HistoryPage } from "./HistoryPage";
 import { SecurityPage } from "./SecurityPage";
 import { SessionsPage } from "./SessionsPage";

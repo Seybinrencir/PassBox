@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
+import { BackLink } from "../../components/BackLink";
 import { Button, ButtonLink } from "../../components/Button";
 import { ConfirmButton } from "../../components/ConfirmButton";
 import { CopyButton } from "../../components/CopyButton";
@@ -7,7 +8,7 @@ import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { errorText } from "../../i18n/errors";
 import type { MessageKey } from "../../i18n/messages";
-import { BackLink } from "../../components/BackLink";
+import { ItemMissing } from "./ItemMissing";
 import {
   connectionAddress,
   expiry,
@@ -18,7 +19,6 @@ import {
   webAddress,
   type FieldSpec,
 } from "./itemTypes";
-import { ItemMissing } from "./ItemMissing";
 import { useItems, useVaultStore } from "./vaultContext";
 import { ItemConflict, type Entry, type Faulty } from "./vaultStore";
 

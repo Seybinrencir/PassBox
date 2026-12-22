@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { changeUser, deleteUser, resetTwoFactor, type User } from "../../api/admin";
 import { ApiError } from "../../api/client";
+import { BackLink } from "../../components/BackLink";
 import { ConfirmButton } from "../../components/ConfirmButton";
+import { useDescribe } from "../../components/device";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { useSessionStore } from "../auth/sessionContext";
-import { useDescribe } from "../../components/device";
-import { BackLink } from "../../components/BackLink";
 import { UserBadges } from "./UserBadges";
 
 export function UserView({

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { Account } from "../../api/account";
 import { renewRecoveryKey } from "../../api/security";
+import { BackLink } from "../../components/BackLink";
 import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { PasswordField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
 import { RecoveryKeyText } from "../auth/RecoveryKeyText";
-import { BackLink } from "../../components/BackLink";
 import { explainConfirmation } from "./password";
 import { prepareRecoveryKey, type PreparedRecoveryKey } from "./recoveryKey";
 

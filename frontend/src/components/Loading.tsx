@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Button } from "./Button";
 import { useI18n } from "../i18n/context";
 import { errorText } from "../i18n/errors";
+import { Button } from "./Button";
 import type { Loaded } from "./useLoad";
 
 /** Shows the data once it is there, otherwise that it is coming or why it did not. */

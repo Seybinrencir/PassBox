@@ -6,19 +6,19 @@ import {
   type Invite,
   type NewInvite,
 } from "../../api/admin";
+import { BackLink } from "../../components/BackLink";
 import { Badge } from "../../components/Badge";
 import { ClosableRow } from "../../components/ClosableRow";
 import { CopyButton } from "../../components/CopyButton";
+import { useDescribe } from "../../components/device";
 import { Form } from "../../components/Form";
+import { Loading } from "../../components/Loading";
 import { Page } from "../../components/Page";
 import { TextField } from "../../components/TextField";
+import { useLoad } from "../../components/useLoad";
 import { useI18n } from "../../i18n/context";
 import { errorText } from "../../i18n/errors";
 import type { MessageKey } from "../../i18n/messages";
-import { useDescribe } from "../../components/device";
-import { Loading } from "../../components/Loading";
-import { useLoad } from "../../components/useLoad";
-import { BackLink } from "../../components/BackLink";
 
 export function InvitesPage() {
   const { t } = useI18n();

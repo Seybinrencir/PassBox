@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { getHistory, type EventPage, type HistoryEvent } from "../../api/security";
-import { Form } from "../../components/Form";
-import { Page } from "../../components/Page";
-import { useI18n } from "../../i18n/context";
-import { isMessageKey, type MessageKey } from "../../i18n/messages";
 import { BackLink } from "../../components/BackLink";
 import { useDescribe } from "../../components/device";
+import { Form } from "../../components/Form";
 import { Loading } from "../../components/Loading";
+import { Page } from "../../components/Page";
 import { useLoad } from "../../components/useLoad";
+import { useI18n } from "../../i18n/context";
+import { isMessageKey, type MessageKey } from "../../i18n/messages";
 
 function firstPage(): Promise<EventPage> {
   return getHistory(null);

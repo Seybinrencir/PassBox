@@ -5,16 +5,16 @@ import {
   listSessions,
   type SessionInfo,
 } from "../../api/security";
+import { BackLink } from "../../components/BackLink";
 import { Badge } from "../../components/Badge";
 import { ClosableRow } from "../../components/ClosableRow";
+import { useDescribe } from "../../components/device";
 import { Form } from "../../components/Form";
+import { Loading } from "../../components/Loading";
 import { Page } from "../../components/Page";
+import { useLoad } from "../../components/useLoad";
 import { useI18n } from "../../i18n/context";
 import type { MessageKey } from "../../i18n/messages";
-import { BackLink } from "../../components/BackLink";
-import { useDescribe } from "../../components/device";
-import { Loading } from "../../components/Loading";
-import { useLoad } from "../../components/useLoad";
 
 export function SessionsPage() {
   const { t } = useI18n();

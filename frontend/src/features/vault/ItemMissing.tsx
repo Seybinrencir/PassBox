@@ -1,6 +1,6 @@
+import { BackLink } from "../../components/BackLink";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
-import { BackLink } from "../../components/BackLink";
 
 export function ItemMissing() {
   const { t } = useI18n();
