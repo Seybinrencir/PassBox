@@ -197,7 +197,7 @@
   "system.backup.storage_failed": "Yedek yalnız bu sunucuda, çünkü depo onu almadı.",
   "system.email.on": "Kurulu",
   "system.email.off": "Kurulu değil",
-  "system.email.help": "PassBox e-posta olmadan da çalışır. Kullanmak istersen .env dosyasındaki EMAIL_ satırlarını README'de anlatıldığı gibi doldur.",
+  "system.email.help": "PassBox e-posta olmadan da çalışır. Kullanmak istersen .env dosyasındaki EMAIL_ satırlarını docs/installation.md dosyasında anlatıldığı gibi doldur.",
   "system.again": "Yeniden denetle",
   "system.test.title": "Deneme e-postası",
   "system.test.text": "PassBox, {email} adresine bir e-posta yollar. Olmazsa neyin yanlış gittiği burada yazar.",

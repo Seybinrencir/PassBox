@@ -197,7 +197,7 @@
   "system.backup.storage_failed": "The backup is only on this server, because the storage did not take it.",
   "system.email.on": "Set up",
   "system.email.off": "Not set up",
-  "system.email.help": "PassBox works without it. If you want to use it, fill in the EMAIL_ lines in .env as the README describes.",
+  "system.email.help": "PassBox works without it. If you want to use it, fill in the EMAIL_ lines in .env as docs/installation.md describes.",
   "system.again": "Check again",
   "system.test.title": "Test email",
   "system.test.text": "PassBox sends an email to {email}. If that does not work, you see here what went wrong.",
