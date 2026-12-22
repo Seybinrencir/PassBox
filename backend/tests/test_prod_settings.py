@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -44,6 +45,17 @@ def run(tmp_path):
 def test_passes_djangos_deployment_checks(run):
     result = run("manage.py", "check", "--deploy", "--fail-level", "WARNING")
     assert result.returncode == 0, result.stderr
+
+
+def test_has_every_setting_that_the_apps_read(run):
+    """The other tests run with the dev settings, and would not notice one that only those have."""
+    code = "\n".join(path.read_text(encoding="utf-8") for path in BACKEND.glob("apps/**/*.py"))
+    names = sorted(set(re.findall(r"\bsettings\.([A-Z][A-Z0-9_]+)", code)))
+    assert "PASSBOX_URL" in names
+    missing = f"print(*(name for name in {names} if not hasattr(settings, name)))"
+    result = run("-c", f"from django.conf import settings; {missing}")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == []
 
 
 def test_web_does_not_start_without_the_totp_key(run, tmp_path):

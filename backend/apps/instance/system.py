@@ -21,14 +21,16 @@ ANSWER_WITHIN = 15
 @api_view(["GET"])
 @permission_classes(ADMIN)
 def system_status(_request: Request) -> Response:
+    redis = redis_answers()
     # The volumes are on the disk of the containers, unless Docker was told otherwise.
     disk = shutil.disk_usage("/")
     return Response(
         {
             "services": {
                 "database": database_answers(),
-                "redis": redis_answers(),
-                "worker": worker_answers(),
+                "redis": redis,
+                # Without Redis, asking would only take as long once more.
+                "worker": redis and worker_answers(),
             },
             "disk": {"free": disk.free, "total": disk.total},
             "email": bool(settings.EMAIL_HOST),
