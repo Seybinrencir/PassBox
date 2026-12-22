@@ -19,6 +19,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+audit = [
+    "pip-audit~=2.10.1",
+]
 dev = [
     "pytest~=9.2",
     "pytest-django~=4.14",

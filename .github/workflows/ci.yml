@@ -4,12 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Every Monday, because new vulnerabilities turn up without a change here.
+  schedule:
+    - cron: "23 5 * * 1"
+  # release.yml runs all of this before it publishes a version.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A test of main must not end the one of every Monday.
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -66,30 +72,104 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Builds the images, installs the six services and tests them, also with three browsers.
-  stack:
+  # Known vulnerabilities in the packages that PassBox is made of.
+  packages:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.14
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: uv export --quiet --locked --output-file "$RUNNER_TEMP/requirements.txt"
+        working-directory: backend
+      - run: >-
+          uv run --locked --only-group audit pip-audit
+          --requirement "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip
+        working-directory: backend
+      - run: npm audit --omit=dev
+        working-directory: frontend
+      # The tools of the build never reach a browser, so only serious ones count here.
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+
+  # The same in the images, which also contain Debian and Alpine.
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Every Monday it is the turn of the images that people have installed. If this fails then,
+      # they need a new version. Without a release, there are only the ones from the source.
+      - run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && tag=$(gh release view --json tagName --jq .tagName); then
+            git fetch --depth 1 origin tag "$tag"
+            git checkout "$tag"
+            sh scripts/setup.sh localhost
+            docker compose pull web nginx
+          else
+            sh scripts/setup.sh localhost
+            docker compose build web nginx
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          for image in $(docker compose config --images | grep passbox- | sort -u); do
+            docker save "$image" --output "$RUNNER_TEMP/image.tar"
+            docker run --rm -v trivy:/root/.cache -v "$RUNNER_TEMP:/images:ro" "$TRIVY" image \
+              --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+              --input /images/image.tar
+          done
+
+  # Installs PassBox with real containers and tests it. Every part gets a computer of its own.
+  stack:
+    name: stack (${{ matrix.name }})
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: infrastructure, parts: --part infrastructure }
+          - { name: backups, parts: --part backups, browser: chromium }
+          - { name: chromium, parts: --part interface, browser: chromium }
+          - { name: firefox, parts: --part interface, browser: firefox }
+          - { name: webkit, parts: --part interface, browser: webkit }
+          - { name: OWASP ZAP, parts: --part scan }
+          # The images are also published for this architecture.
+          - { name: arm64, browser: chromium, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.browser
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+        if: matrix.browser
         working-directory: frontend
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: matrix.browser
         working-directory: frontend
-      - run: python3 scripts/smoke_test.py --browser chromium --browser firefox --browser webkit
+      - run: python3 scripts/smoke_test.py ${{ matrix.parts }} --browser ${{ matrix.browser || 'chromium' }}
       # The traces of the browser tests that failed, and the logs of the containers at that time.
       # Only test accounts are in them.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: browser-tests
+          name: browser-tests-${{ matrix.name }}
           path: frontend/test-results/
           if-no-files-found: ignore
           retention-days: 7
