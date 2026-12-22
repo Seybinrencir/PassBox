@@ -4,7 +4,7 @@ import type { Account } from "../../api/account";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { PasswordChecker } from "../auth/passwordCheck";
-import { BackLink } from "../vault/BackLink";
+import { BackLink } from "../../components/BackLink";
 import { useByName, useItems } from "../vault/vaultContext";
 import { makeReport, type PasswordReport, type StoredPassword } from "./passwordReport";
 

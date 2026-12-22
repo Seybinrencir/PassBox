@@ -7,7 +7,7 @@ import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { errorText } from "../../i18n/errors";
 import type { MessageKey } from "../../i18n/messages";
-import { BackLink } from "./BackLink";
+import { BackLink } from "../../components/BackLink";
 import {
   connectionAddress,
   expiry,

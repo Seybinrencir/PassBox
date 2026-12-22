@@ -6,8 +6,8 @@ import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import { useSessionStore } from "../auth/sessionContext";
-import { useDescribe } from "../security/device";
-import { BackLink } from "../vault/BackLink";
+import { useDescribe } from "../../components/device";
+import { BackLink } from "../../components/BackLink";
 import { UserBadges } from "./UserBadges";
 
 export function UserView({

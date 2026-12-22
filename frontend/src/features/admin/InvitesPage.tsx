@@ -14,10 +14,10 @@ import { Page } from "../../components/Page";
 import { TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
 import type { MessageKey } from "../../i18n/messages";
-import { useDescribe } from "../security/device";
-import { Loading } from "../security/Loading";
-import { useLoad } from "../security/useLoad";
-import { BackLink } from "../vault/BackLink";
+import { useDescribe } from "../../components/device";
+import { Loading } from "../../components/Loading";
+import { useLoad } from "../../components/useLoad";
+import { BackLink } from "../../components/BackLink";
 
 export function InvitesPage() {
   const { t } = useI18n();

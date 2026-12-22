@@ -3,7 +3,7 @@ import { ButtonLink } from "../../components/Button";
 import { Page } from "../../components/Page";
 import { Section } from "../../components/Section";
 import { useI18n } from "../../i18n/context";
-import { BackLink } from "../vault/BackLink";
+import { BackLink } from "../../components/BackLink";
 
 export function SecurityPage({ account }: { account: Account }) {
   const { t } = useI18n();

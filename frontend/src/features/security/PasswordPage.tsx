@@ -8,7 +8,7 @@ import { useI18n } from "../../i18n/context";
 import { FormError } from "../../i18n/errors";
 import { NewPasswordFields, useNewPassword } from "../auth/NewPasswordFields";
 import { useSessionStore } from "../auth/sessionContext";
-import { BackLink } from "../vault/BackLink";
+import { BackLink } from "../../components/BackLink";
 import { explainConfirmation, prepareNewPassword } from "./password";
 
 const explain = explainConfirmation("changePassword.wrong");

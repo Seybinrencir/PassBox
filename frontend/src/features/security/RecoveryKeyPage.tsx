@@ -6,7 +6,7 @@ import { Page } from "../../components/Page";
 import { PasswordField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
 import { RecoveryKeyText } from "../auth/RecoveryKeyText";
-import { BackLink } from "../vault/BackLink";
+import { BackLink } from "../../components/BackLink";
 import { explainConfirmation } from "./password";
 import { prepareRecoveryKey, type PreparedRecoveryKey } from "./recoveryKey";
 

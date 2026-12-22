@@ -11,10 +11,10 @@ import { Form } from "../../components/Form";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
 import type { MessageKey } from "../../i18n/messages";
-import { BackLink } from "../vault/BackLink";
-import { useDescribe } from "./device";
-import { Loading } from "./Loading";
-import { useLoad } from "./useLoad";
+import { BackLink } from "../../components/BackLink";
+import { useDescribe } from "../../components/device";
+import { Loading } from "../../components/Loading";
+import { useLoad } from "../../components/useLoad";
 
 export function SessionsPage() {
   const { t } = useI18n();

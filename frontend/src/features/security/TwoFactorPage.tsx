@@ -7,7 +7,7 @@ import { Page } from "../../components/Page";
 import { PasswordField, TextField } from "../../components/TextField";
 import { useI18n } from "../../i18n/context";
 import { useSessionStore } from "../auth/sessionContext";
-import { BackLink } from "../vault/BackLink";
+import { BackLink } from "../../components/BackLink";
 import { confirmPassword, explainConfirmation } from "./password";
 import { QrCode } from "./QrCode";
 
