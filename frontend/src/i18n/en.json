@@ -179,7 +179,7 @@
   "system.disk.low": "The disk is almost full. Once it is full, PassBox cannot save anything.",
   "system.backup": "Last backup",
   "system.backup.none": "No backup",
-  "system.backup.help": "PassBox does not make backups by itself yet. Until it does, back up the database, .env and the secrets/ folder yourself.",
+  "system.backup.help": "PassBox does not make backups by itself yet. Until it does, back up the database, .env and the secrets/ folder yourself. The README says how.",
   "system.email.on": "Set up",
   "system.email.off": "Not set up",
   "system.email.help": "PassBox works without it. If you want to use it, fill in the EMAIL_ lines in .env as the README describes.",

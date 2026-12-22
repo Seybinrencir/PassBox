@@ -135,7 +135,7 @@ PassBox/
 ├── frontend/
 │   ├── src/crypto/             the only place that calls Web Crypto
 │   ├── src/features/           auth, vault, security, admin, status
-│   ├── src/components/         form parts that several screens use
+│   ├── src/components/         parts that several screens use
 │   ├── src/i18n/               tr.json, en.json
 │   ├── src/api/
 │   └── e2e/
@@ -470,16 +470,16 @@ Exit tests:
 
 Result: the admin manages the users and the server, and cannot reach the vault content.
 
-- [ ] User list with a search in the browser: status, last login, 2FA, number of items; disabling and deleting accounts, giving and taking away admin rights
-- [ ] Listing and cancelling invites; the link is shown once when it is created, and is also sent if email is set up
-- [ ] Registration mode: invite only (default), public, closed. Public registration can be selected only if email is set up. The login page says how to get an account
-- [ ] An option that makes 2FA mandatory for all users. The server enforces it, and the interface asks for the setup before the vault opens
-- [ ] Resetting the 2FA of a user who lost the 2FA device and the backup codes
-- [ ] System status: PostgreSQL, Redis, worker, disk, last backup. Until Phase 7 it shows "no backup"
-- [ ] A test email button that says what went wrong; the SMTP settings are not moved to the panel, they stay in `.env` and the `secrets/` files
-- [ ] Admin actions are written to the security history too
+- [x] User list with a search in the browser: status, last login, 2FA, number of items; disabling and deleting accounts, giving and taking away admin rights
+- [x] Listing and cancelling invites; the link is shown once when it is created, and is also sent if email is set up
+- [x] Registration mode: invite only (default), public, closed. Public registration can be selected only if email is set up. The login page says how to get an account
+- [x] An option that makes 2FA mandatory for all users. The server enforces it, and the interface asks for the setup before the vault opens
+- [x] Resetting the 2FA of a user who lost the 2FA device and the backup codes
+- [x] System status: PostgreSQL, Redis, worker, disk, last backup. Until Phase 7 it shows "no backup"
+- [x] A test email button that says what went wrong; the SMTP settings are not moved to the panel, they stay in `.env` and the `secrets/` files
+- [x] Admin actions are written to the security history too
 
-Files: `backend/apps/instance/`, `backend/apps/accounts/`, `backend/apps/audit/`, `backend/tests/test_isolation.py`, `frontend/src/api/admin.ts`, `frontend/src/features/admin/`, `frontend/src/features/auth/`, `frontend/e2e/admin.spec.ts`
+Files: `backend/apps/instance/`, `backend/apps/accounts/`, `backend/apps/security/permissions.py`, `backend/apps/audit/`, `backend/tests/test_isolation.py`, `frontend/src/api/admin.ts`, `frontend/src/components/`, `frontend/src/features/admin/`, `frontend/src/features/auth/`, `frontend/src/features/security/`, `frontend/e2e/admin.spec.ts`
 
 Exit tests:
 

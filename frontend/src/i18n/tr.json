@@ -179,7 +179,7 @@
   "system.disk.low": "Disk neredeyse dolu. Tamamen dolduğunda PassBox hiçbir şey kaydedemez.",
   "system.backup": "Son yedek",
   "system.backup.none": "Yedek yok",
-  "system.backup.help": "PassBox henüz kendisi yedek almıyor. O zamana kadar veritabanını, .env dosyasını ve secrets/ klasörünü kendin yedekle.",
+  "system.backup.help": "PassBox henüz kendisi yedek almıyor. Bu özellik gelene kadar veritabanını, .env dosyasını ve secrets/ klasörünü kendin yedekle. Nasıl yapılacağı README'de yazar.",
   "system.email.on": "Kurulu",
   "system.email.off": "Kurulu değil",
   "system.email.help": "PassBox e-posta olmadan da çalışır. Kullanmak istersen .env dosyasındaki EMAIL_ satırlarını README'de anlatıldığı gibi doldur.",
