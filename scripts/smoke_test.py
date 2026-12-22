@@ -292,6 +292,15 @@ def recreate_nginx(stack: Stack) -> None:
     stack.up("--force-recreate", "--no-deps", "nginx")
 
 
+def lose_web_for_a_while(stack: Stack) -> None:
+    """A restore stops web, and its name leads nowhere until it is back. Here, web only leaves the
+    network, because the time that it needs to start would hide how long nginx needs."""
+    network, container = f"{PROJECT}_app", stack.containers()["web"]["Name"]
+    run("docker", "network", "disconnect", network, container)
+    stack.nginx_log("web could not be resolved")
+    run("docker", "network", "connect", "--alias", "web", network, container)
+
+
 def switch_to_letsencrypt(stack: Stack) -> None:
     insecure = ssl.create_default_context()
     insecure.check_hostname, insecure.verify_mode = False, ssl.CERT_NONE
@@ -677,6 +686,11 @@ def login_requests_are_limited(stack: Stack) -> None:
     # Another spelling of the address does not help, and the rest of PassBox keeps working.
     assert stack.request("/api/v1/%61uth/csrf/").status == 429
     assert stack.request(HEALTH).status == 200
+
+
+def nginx_finds_web_again(stack: Stack) -> None:
+    """PassBox answers again soon after web is back"""
+    wait_for(lambda: stack.request(HEALTH).status == 200, "nginx finding web", 5)
 
 
 def own_certificate_fits_every_device(stack: Stack) -> None:
@@ -1178,6 +1192,7 @@ PARTS: dict[str, list[Stage]] = {
             # The limit stays reached for a while, so no other check here may need these endpoints.
             [certificate_is_kept, login_requests_are_limited],
         ),
+        ("web gone for a while", lose_web_for_a_while, [nginx_finds_web_again]),
         (
             "IP address, Let's Encrypt",
             switch_to_letsencrypt,
