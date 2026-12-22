@@ -18,13 +18,16 @@ export default defineConfig({
   outputDir: "../test-results",
   // One after another: the server counts failed logins and requests per address.
   workers: 1,
-  timeout: 90_000,
+  // Only for a test that never ends. A step that hangs has its own limits below, and a test with
+  // several accounts derives so many keys that it takes minutes on a busy computer.
+  timeout: 240_000,
   // Deriving the keys takes a few seconds on a slow computer.
   expect: { timeout: 20_000 },
   reporter: "list",
   use: {
     // As long as for an expectation. Otherwise a missing button takes the time of the whole test.
     actionTimeout: 20_000,
+    navigationTimeout: 20_000,
     baseURL: installation ?? "http://localhost:5173",
     locale: "en-US",
     // The browser does not know PassBox's own certificate.

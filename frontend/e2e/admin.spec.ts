@@ -203,8 +203,6 @@ test("in public mode, anyone registers with an address that they confirm", async
 });
 
 test("while 2FA is mandatory, the vault opens only after its setup", async ({ browser, page }) => {
-  // Three setups, each with the Master Password.
-  test.slow();
   const { theirs } = await registerBoth(page, browser);
   const late = newEmail("late");
   const lateLink = await invite(page, late);
