@@ -39,6 +39,8 @@ DATABASES["default"]["PASSWORD"] = secret("postgres_password")
 
 # The file is mounted only into worker, the only service that sends email.
 EMAIL_HOST_PASSWORD = secret("email_password", required=False)
+# Only worker sees this one too, because it copies the backups.
+BACKUP_STORAGE_KEY = secret("backup_storage_key", required=False)
 # Mounted only into web, which checks the 2FA codes. A check stops web if the key is missing
 # (apps/security/checks.py); worker and beat start without it.
 TOTP_KEY = secret("totp_key", required=False)

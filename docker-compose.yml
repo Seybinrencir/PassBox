@@ -30,6 +30,8 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379
     # Only worker sends email, but web asks for a code at registration if this is set.
     EMAIL_HOST: ${EMAIL_HOST:-}
+    # Only worker makes backups, but web shows in the panel whether they are set up.
+    BACKUP_PUBLIC_KEY: ${BACKUP_PUBLIC_KEY:-}
   secrets: [django_secret_key, postgres_password]
 
 # worker and beat update the file's timestamp while they run (backend/config/celery.py).
@@ -108,7 +110,7 @@ services:
       start_interval: 1s
 
   # The only background service that can reach the internet. It is also the only one that sees the
-  # SMTP password.
+  # SMTP password and the key of the storage for the backups.
   worker:
     <<: *backend
     command: [celery, -A, config, worker, --loglevel=INFO, --concurrency=2]
@@ -118,7 +120,10 @@ services:
       EMAIL_SECURITY: ${EMAIL_SECURITY:-starttls}
       EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
-    secrets: [django_secret_key, postgres_password, email_password]
+      BACKUP_STORAGE: ${BACKUP_STORAGE:-}
+      BACKUP_STORAGE_KEY_ID: ${BACKUP_STORAGE_KEY_ID:-}
+    secrets: [django_secret_key, postgres_password, email_password, backup_storage_key]
+    volumes: [backups:/backups]
     networks: [public, data]
     depends_on:
       web: { condition: service_healthy }
@@ -178,6 +183,7 @@ networks:
 volumes:
   postgres:
   certificates:
+  backups:
 
 secrets:
   django_secret_key:
@@ -188,3 +194,5 @@ secrets:
     file: ${PASSBOX_SECRETS_DIR:-./secrets}/email_password
   totp_key:
     file: ${PASSBOX_SECRETS_DIR:-./secrets}/totp_key
+  backup_storage_key:
+    file: ${PASSBOX_SECRETS_DIR:-./secrets}/backup_storage_key

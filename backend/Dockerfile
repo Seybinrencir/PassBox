@@ -12,7 +12,13 @@ FROM python:3.14-slim-trixie
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # manage.py defaults to dev; the image must never start with the development settings.
 ENV DJANGO_SETTINGS_MODULE=config.settings.prod
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin passbox
+# For the backups. pg_dump must not be older than the server in docker-compose.yml.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends age postgresql-client-17 \
+    && rm -r /var/lib/apt/lists/*
+# On the first start, the volume of the backups takes the owner of the folder from here.
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin passbox \
+    && install -d -o passbox -g nogroup /backups
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY . .
