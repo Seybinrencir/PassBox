@@ -854,7 +854,9 @@ def backup_is_encrypted_and_copied(stack: Stack) -> str:
     code = """
 from hashlib import sha256
 run = BackupRun.objects.latest("id")
-own = (settings.BACKUP_FOLDER / run.name).read_bytes()
+file = settings.BACKUP_FOLDER / run.name
+assert file.stat().st_mode & 0o777 == 0o600
+own = file.read_bytes()
 copy = s3.get_object(**bucket, Key=run.name)["Body"].read()
 assert own == copy and len(own) == run.size_bytes
 assert own.startswith(b"age-encryption.org/v1\\n-> X25519 ")

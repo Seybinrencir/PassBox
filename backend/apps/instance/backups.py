@@ -214,7 +214,9 @@ def dump(target: Path) -> None:
     """pg_dump writes straight into age, so the unencrypted data never reaches the disk."""
     options, environment = database_options()
     without_data = [f"--exclude-table-data={model._meta.db_table}" for model in WITHOUT_DATA]
-    with tempfile.TemporaryFile() as errors, target.open("xb") as file:
+    # The files of a program that "docker compose exec" starts belong to everybody otherwise.
+    target.touch(0o600, exist_ok=False)
+    with tempfile.TemporaryFile() as errors, target.open("wb") as file:
         dumping = subprocess.Popen(
             [*PG_DUMP, "--format=custom", *without_data, *options],
             env=environment,
