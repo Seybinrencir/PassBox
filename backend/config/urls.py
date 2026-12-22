@@ -4,6 +4,7 @@ from apps.accounts import views as accounts
 from apps.audit.views import history
 from apps.instance import invites as admin_invites
 from apps.instance import settings as admin_settings
+from apps.instance import system
 from apps.instance import users as admin_users
 from apps.instance.views import health
 from apps.security import views as security
@@ -42,6 +43,8 @@ api = [
     path("admin/invites/", admin_invites.InvitesView.as_view()),
     path("admin/invites/<uuid:invite_id>/", admin_invites.InviteView.as_view()),
     path("admin/settings/", admin_settings.SettingsView.as_view()),
+    path("admin/health/", system.system_status),
+    path("admin/test-email/", system.try_email),
 ]
 
 urlpatterns = [path("api/v1/", include(api))]

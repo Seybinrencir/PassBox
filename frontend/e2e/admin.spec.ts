@@ -253,6 +253,27 @@ test("while 2FA is mandatory, the vault opens only after its setup", async ({ br
   await theirs.context().close();
 });
 
+test("an admin sees the state of the server and tries out the email settings", async ({ page }) => {
+  const admin = newEmail("admin");
+  await register(page, createAdminInvite(admin), admin);
+  await openAdmin(page, "Show the system status");
+  const line = (name: string) => page.locator("dl > div").filter({ hasText: name });
+  for (const name of ["PostgreSQL", "Redis", "Background tasks"]) {
+    await expect(line(name)).toContainText("Running");
+  }
+  await expect(line("Disk")).toContainText(/[\d.,]+ GB of [\d.,]+ GB free/);
+  await expect(line("Last backup")).toContainText("No backup");
+  const send = page.getByRole("button", { name: "Send a test email" });
+  if (!sendsEmail) {
+    await expect(line("Email")).toContainText("Not set up");
+    await expect(send).toHaveCount(0);
+    return;
+  }
+  await send.click();
+  await expect(page.getByText("The mail server has taken the email.")).toBeVisible();
+  await readEmail(admin, "PassBox can send email from this server.");
+});
+
 test("the last admin stays", async ({ browser, page }) => {
   const { admin, email, theirs } = await registerBoth(page, browser);
   await theirs.context().close();

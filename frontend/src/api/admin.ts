@@ -1,5 +1,5 @@
 import type { RegistrationMode } from "./account";
-import { request } from "./client";
+import { ApiError, request } from "./client";
 
 /** What an admin sees of a user. The vault stays closed to them. */
 export interface User {
@@ -94,4 +94,31 @@ export async function changeSettings(
   changes: Partial<Omit<InstanceSettings, "email">>,
 ): Promise<InstanceSettings> {
   return (await request("PATCH", "admin/settings/", changes)) as InstanceSettings;
+}
+
+export interface SystemStatus {
+  /** Whether each of them answers. */
+  services: Record<"database" | "redis" | "worker", boolean>;
+  /** In bytes. */
+  disk: { free: number; total: number };
+  /** Whether there are email settings. Only a test email shows whether they are right. */
+  email: boolean;
+  /** Null as long as there is no backup. */
+  last_backup: string | null;
+}
+
+export async function getSystemStatus(): Promise<SystemStatus> {
+  return (await request("GET", "admin/health/")) as SystemStatus;
+}
+
+/** Sends an email to the admin's own address, and fails if the mail server does not take it. */
+export async function sendTestEmail(): Promise<void> {
+  await request("POST", "admin/test-email/");
+}
+
+/** What the mail server said to a test email that it did not take. */
+export function mailServerAnswer(error: unknown): string | null {
+  const answer = error instanceof ApiError ? error.answer : null;
+  if (typeof answer !== "object" || !answer || !("detail" in answer)) return null;
+  return typeof answer.detail === "string" ? answer.detail : null;
 }

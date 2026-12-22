@@ -66,6 +66,8 @@ FOR_ADMINS = {
     "admin/invites/": "GET, POST",
     "admin/invites/<uuid:invite_id>/": "DELETE",
     "admin/settings/": "GET, PATCH",
+    "admin/health/": "GET",
+    "admin/test-email/": "POST",
 }
 # What a user without 2FA still gets while it is mandatory: the setup, and the way out.
 TWO_FACTOR_SETUP = {"auth/logout/", "account/", "account/2fa/", "account/2fa/confirm/"}
@@ -190,6 +192,7 @@ def bodies_for_an_admin(method: str, route: str) -> str:
     ("route", "method"),
     [(route, method) for route, methods in FOR_ADMINS.items() for method in methods.split(", ")],
 )
+@pytest.mark.usefixtures("with_email")
 def test_no_answer_to_an_admin_contains_keys_or_encrypted_data(browser, route, method):
     key = random_base64(32)
     admin = create_user("admin@example.com", is_admin=True, auth_key=key)

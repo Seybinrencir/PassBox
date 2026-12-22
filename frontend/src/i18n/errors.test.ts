@@ -8,7 +8,11 @@ it.each([
   "code_expired",
   "code_invalid",
   "csrf_failed",
+  "email_login_refused",
   "email_not_set_up",
+  "email_refused",
+  "email_security",
+  "email_unreachable",
   "invalid",
   "invalid_credentials",
   "invite_invalid",
@@ -28,6 +32,7 @@ it.each([
   "two_factor_on",
   "two_factor_required",
   "vault_full",
+  "worker_unavailable",
 ])("has a text for %s from the server", (code) => {
   expect(errorText(new ApiError(code))).toBe(`error.${code}`);
 });

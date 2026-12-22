@@ -1,0 +1,186 @@
+"""What an admin sees of the server, and the test of its email settings."""
+
+import socket
+import socketserver
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from unittest.mock import patch
+
+import pytest
+from celery.exceptions import TimeoutError as ResultTimeoutError
+from redis.exceptions import ConnectionError as RedisConnectionError
+
+from .conftest import Browser, create_user, random_base64
+
+pytestmark = pytest.mark.django_db
+EMAIL = "admin@example.com"
+KEY = random_base64(32)
+PING = "celery.app.control.Control.ping"
+
+
+@pytest.fixture
+def panel() -> Browser:
+    """The browser of an admin."""
+    create_user(EMAIL, is_admin=True, auth_key=KEY)
+    browser = Browser()
+    assert browser.login(EMAIL, KEY).status_code == 204
+    return browser
+
+
+@pytest.fixture
+def with_worker(settings) -> None:
+    """As in an installation. Development runs the tasks inside the request."""
+    settings.CELERY_TASK_ALWAYS_EAGER = False
+
+
+def test_everything_works(panel):
+    response = panel.get("admin/health/")
+    assert response.status_code == 200
+    status = response.json()
+    disk = status.pop("disk")
+    assert status == {
+        "services": {"database": True, "redis": True, "worker": True},
+        "email": False,
+        "last_backup": None,
+    }
+    assert 0 < disk["free"] <= disk["total"]
+
+
+@pytest.mark.parametrize(
+    ("answers", "running"), [([{"celery@1": {"ok": "pong"}}], True), ([], False)]
+)
+@pytest.mark.usefixtures("with_worker")
+def test_shows_whether_worker_answers(panel, answers, running):
+    with patch(PING, return_value=answers):
+        services = panel.get("admin/health/").json()["services"]
+    assert services == {"database": True, "redis": True, "worker": running}
+
+
+@pytest.mark.usefixtures("with_worker")
+def test_without_redis_the_page_still_answers(panel):
+    refused = RedisConnectionError("redis:6379")
+    with patch("apps.instance.status.cache.get", side_effect=refused), patch(PING) as ping:
+        services = panel.get("admin/health/").json()["services"]
+    assert services == {"database": True, "redis": False, "worker": False}
+    # It would wait for Redis much longer than an admin does.
+    ping.assert_not_called()
+
+
+def send(browser: Browser, body: dict | None = None) -> tuple[int, dict | None]:
+    response = browser.post("admin/test-email/", body or {})
+    return response.status_code, response.json() if response.content else None
+
+
+@pytest.mark.usefixtures("with_email")
+def test_the_test_email_goes_only_to_the_admin(panel, mailoutbox):
+    assert send(panel, {"recipient": "mehmet@example.com", "email": "mehmet@example.com"})[0] == 204
+    [mail] = mailoutbox
+    assert mail.to == [EMAIL]
+
+
+def test_says_that_email_is_not_set_up(panel, mailoutbox):
+    assert send(panel) == (409, {"code": "email_not_set_up"})
+    assert mailoutbox == []
+
+
+@pytest.mark.usefixtures("with_email", "with_worker")
+def test_says_that_worker_does_not_run(panel):
+    with patch(PING, return_value=[]), patch("celery.app.task.Task.apply_async") as queue:
+        assert send(panel) == (409, {"code": "worker_unavailable"})
+    # Otherwise the email would come as a surprise once worker runs again.
+    queue.assert_not_called()
+
+
+@pytest.mark.usefixtures("with_email", "with_worker")
+def test_a_busy_worker_does_not_send_it_later(panel):
+    pong = [{"celery@1": {"ok": "pong"}}]
+    with patch(PING, return_value=pong), patch("celery.app.task.Task.apply_async") as queue:
+        queue.return_value.get.side_effect = ResultTimeoutError()
+        assert send(panel) == (409, {"code": "worker_unavailable"})
+    waited = queue.return_value.get.call_args.kwargs["timeout"]
+    assert queue.call_args.kwargs["expires"] == waited
+
+
+class MailServer(socketserver.StreamRequestHandler):
+    """Takes every command, except those that `answers` has another answer for."""
+
+    answers: dict[str, str]
+
+    def handle(self) -> None:
+        self.say(self.answers.get("connect", "220 mail.example.com"))
+        for line in self.rfile:
+            command = line[:4].decode("ascii", "replace").upper()
+            self.say(self.answers.get(command, "250 mail.example.com"))
+            if command == "QUIT":
+                return
+
+    def say(self, answer: str) -> None:
+        self.wfile.write(answer.encode() + b"\r\n")
+
+
+class Listener(socketserver.ThreadingTCPServer):
+    # The end of the test does not wait for a connection that Django has left open.
+    daemon_threads = True
+
+
+@contextmanager
+def mail_server(answers: dict[str, str]) -> Iterator[int]:
+    """Runs until the end of the block, and gives its port."""
+    handler = type("Handler", (MailServer,), {"answers": answers})
+    with Listener(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield server.server_address[1]
+        finally:
+            server.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("answers", "changes", "code", "detail"),
+    [
+        (
+            {"EHLO": "250-mail\r\n250 AUTH PLAIN", "AUTH": "535 5.7.8 Wrong password"},
+            {"EMAIL_HOST_USER": "passbox"},
+            "email_login_refused",
+            "5.7.8 Wrong password",
+        ),
+        ({"MAIL": "530 5.7.0 Log in first"}, {}, "email_login_refused", "5.7.0 Log in first"),
+        # Encryption that the mail server does not have, on either way.
+        ({}, {"EMAIL_USE_TLS": True}, "email_security", "STARTTLS"),
+        ({}, {"EMAIL_USE_SSL": True}, "email_security", "SSL"),
+        # Many mail servers offer the login only over an encrypted connection.
+        ({}, {"EMAIL_HOST_USER": "passbox"}, "email_security", "AUTH"),
+        ({"MAIL": "550 5.7.1 Not your address"}, {}, "email_refused", "5.7.1 Not your address"),
+        ({"RCPT": "550 5.1.1 Unknown"}, {}, "email_refused", "5.1.1 Unknown"),
+        ({}, {"DEFAULT_FROM_EMAIL": "PassBox, a@example.com"}, "email_refused", "ValueError"),
+        ({"connect": "421 Too many connections"}, {}, "email_refused", "Too many connections"),
+    ],
+)
+def test_explains_what_the_mail_server_did_not_like(
+    panel, settings, answers, changes, code, detail
+):
+    with mail_server(answers) as port:
+        use_mail_server(settings, port, **changes)
+        status, answer = send(panel)
+    assert (status, answer["code"]) == (409, code), answer
+    assert detail in answer["detail"]
+
+
+def test_explains_that_the_mail_server_cannot_be_reached(panel, settings):
+    with socket.socket() as taken:
+        # Nothing listens on this port, and nothing else can take it meanwhile.
+        taken.bind(("127.0.0.1", 0))
+        use_mail_server(settings, taken.getsockname()[1])
+        status, answer = send(panel)
+    assert (status, answer["code"]) == (409, "email_unreachable")
+    assert "ConnectionRefusedError" in answer["detail"]
+
+
+def use_mail_server(settings, port: int, **changes) -> None:
+    settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    settings.EMAIL_HOST = "127.0.0.1"
+    settings.EMAIL_PORT = port
+    settings.EMAIL_HOST_PASSWORD = "secret of the mail server"
+    for name, value in changes.items():
+        setattr(settings, name, value)
