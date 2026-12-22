@@ -420,17 +420,22 @@ def name(host, days):
 def fill_the_bucket(stack: Stack, storage: tuple[str, str]) -> None:
     """Creates the bucket, with backups that PassBox and another installation made before."""
     create = """
+at_b2 = storage.provider == "b2"
 region = {"LocationConstraint": s3.meta.region_name}
-s3.create_bucket(**bucket, CreateBucketConfiguration=region)
-if storage.provider == "b2":
-    versions = {"Status": "Enabled"}
-    s3.put_bucket_versioning(**bucket, VersioningConfiguration=versions)
+# This also turns the versions on.
+s3.create_bucket(**bucket, CreateBucketConfiguration=region, ObjectLockEnabledForBucket=at_b2)
 names = [name("localhost", days) for days in range(1, 40)]
 names += [name("198.51.100.7", 400), "passbox-notes.txt"]
 for key in names:
     s3.put_object(**bucket, Key=key, Body=b"old")
 # This hides the backup at B2 and deletes it at R2.
 s3.delete_object(**bucket, Key=names[38])
+if at_b2:
+    # As docs/installation.md recommends. It holds for what comes after it.
+    rule = {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 30}}
+    lock = {"ObjectLockEnabled": "Enabled", "Rule": rule}
+    s3.put_object_lock_configuration(**bucket, ObjectLockConfiguration=lock)
+    s3.put_object(**bucket, Key=name("localhost", 100), Body=b"locked")
 """
     in_the_bucket(stack, storage, create)
 
@@ -860,13 +865,15 @@ print(run.name, len(own), "bytes")
     return in_the_bucket(stack, storage, "from apps.instance.models import BackupRun" + code)
 
 
-def old_copies_are_gone(stack: Stack, storage: tuple[str, str]) -> None:
+def old_copies_are_gone(stack: Stack, storage: tuple[str, str], locked: int) -> None:
     code = """
 from apps.instance.backups import host_of
 import json
 copies = list(storage.copies())
+old = name("localhost", 90)
 print(json.dumps({
-    "own": [c.visible for c in copies if host_of(c.name) == "localhost"],
+    "own": [c.visible for c in copies if host_of(c.name) == "localhost" and c.name > old],
+    "locked": [c.visible for c in copies if host_of(c.name) == "localhost" and c.name < old],
     "others": [c.visible for c in copies if host_of(c.name) != "localhost"],
 }))
 """
@@ -874,17 +881,18 @@ print(json.dumps({
     # Seven days and up to four weeks, and nothing that is only hidden.
     assert 9 <= len(left["own"]) <= 12, left
     assert all(left["own"]), left
+    assert left["locked"] == [True] * locked, left
     assert left["others"] == [True, True], left
 
 
 def b2_keeps_no_old_versions(stack: Stack) -> None:
-    """old backups are gone from B2, which would only hide them, and other files are still there"""
-    old_copies_are_gone(stack, B2)
+    """old backups are gone from B2, which would only hide them; locked and other files are not"""
+    old_copies_are_gone(stack, B2, locked=1)
 
 
 def r2_keeps_only_the_newest(stack: Stack) -> None:
     """old backups are gone from R2, and other files are still there"""
-    old_copies_are_gone(stack, R2)
+    old_copies_are_gone(stack, R2, locked=0)
 
 
 def backup_says_what_is_wrong(stack: Stack) -> None:

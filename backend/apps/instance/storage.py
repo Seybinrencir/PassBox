@@ -5,9 +5,11 @@ Both speak the S3 protocol, and the address of the bucket says which of the two 
 
 import logging
 import re
+from base64 import b64encode
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from hashlib import md5
 from pathlib import Path
 from typing import NamedTuple
 
@@ -79,6 +81,8 @@ class Storage:
                 retries={"mode": "standard", "max_attempts": 3},
             ),
         )
+        for upload in ("PutObject", "UploadPart"):
+            self.client.meta.events.register(f"before-call.s3.{upload}", add_md5)
 
     def copy(self, path: Path, now: datetime) -> Provider:
         """Copies the backup and deletes the old copies. Returns where it is."""
@@ -117,11 +121,23 @@ class Storage:
 
     def delete_old(self, copies: list[Copy], now: datetime) -> None:
         old = outdated((copy.name for copy in copies if copy.visible), now)
-        for copy in copies:
-            if not copy.visible or copy.name in old:
-                version = {"VersionId": copy.version} if copy.version else {}
-                with only_a_warning(f"The old backup {copy.name} could not be deleted"):
-                    self.client.delete_object(Bucket=self.bucket, Key=copy.name, **version)
+        refused = []
+        with only_a_warning("The old backups could not be deleted"):
+            for copy in copies:
+                if not copy.visible or copy.name in old:
+                    version = {"VersionId": copy.version} if copy.version else {}
+                    try:
+                        self.client.delete_object(Bucket=self.bucket, Key=copy.name, **version)
+                    except exceptions.ClientError as error:
+                        refused.append(error)
+        if refused:
+            # In one line, because a bucket that locks its files refuses some of them every day.
+            logger.warning(
+                "Old backups that the storage did not delete: %d. This is normal as long as the "
+                "bucket locks them. The first answer: %s",
+                len(refused),
+                refused[0],
+            )
 
     def abort_unfinished(self) -> None:
         """Both charge for the parts of an upload that was cut off, but do not list them."""
@@ -135,10 +151,19 @@ class Storage:
                         )
 
 
+def add_md5(params: dict, **_event) -> None:
+    """B2 refuses an upload without this header if the bucket locks its files for some time."""
+    body, digest = params["body"], md5(usedforsecurity=False)
+    start = body.tell()
+    while block := body.read(1024 * 1024):
+        digest.update(block)
+    body.seek(start)
+    params["headers"]["Content-MD5"] = b64encode(digest.digest()).decode()
+
+
 @contextmanager
 def only_a_warning(what: str) -> Iterator[None]:
-    """For what comes after the copy is complete. An admin can also give PassBox a key that may not
-    delete, so that nobody who breaks into the server can delete the backups."""
+    """For what comes after the copy is complete."""
     try:
         yield
     except (exceptions.BotoCoreError, exceptions.ClientError) as error:

@@ -3,14 +3,19 @@
 The answers of the two are written down here. scripts/smoke_test.py uses a real S3 server instead.
 """
 
+from base64 import b64encode
 from collections.abc import Iterator
 from datetime import timedelta
+from hashlib import md5
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from botocore import exceptions
+from botocore.awsrequest import AWSResponse
 from botocore.stub import ANY, Stubber
 from django.utils import timezone
+from urllib3 import HTTPResponse
 
 from apps.instance.backups import BackupError, make_backup
 from apps.instance.models import BackupRun
@@ -201,9 +206,49 @@ def test_a_copy_that_is_not_complete_deletes_nothing(answers, backup, listed):
         storage.copy(backup, NOW)
 
 
+@pytest.mark.parametrize("address", [B2, R2])
+@pytest.mark.parametrize(
+    ("upload", "part"), [("put_object", {}), ("upload_part", {"UploadId": "1", "PartNumber": 1})]
+)
+def test_sends_the_checksum_that_a_bucket_with_a_lock_needs(
+    settings, backup, address, upload, part
+):
+    settings.BACKUP_STORAGE = address
+    client = Storage().client
+    sent = []
+
+    def answer(request, **_event) -> AWSResponse:
+        sent.append((request.headers["Content-MD5"], request.body.read()))
+        nothing = HTTPResponse(BytesIO(), preload_content=False)
+        return AWSResponse(request.url, 403, {}, nothing)
+
+    client.meta.events.register("before-send.s3", answer)
+    with backup.open("rb") as body, pytest.raises(exceptions.ClientError):
+        getattr(client, upload)(**BUCKET, Key=backup.name, Body=body, **part)
+    checksum = b64encode(md5(b"encrypted", usedforsecurity=False).digest())
+    assert sent == [(checksum, b"encrypted")]
+
+
+@at_r2
+def test_a_copy_that_is_locked_stays(answers, backup, caplog):
+    """The lock keeps somebody who breaks into the server from deleting the backups."""
+    storage, stubber = answers
+    days = [name(NOW - timedelta(days=days)) for days in range(1, 60)]
+    old = [file for file in days if file not in kept_with(*days)]
+    takes(stubber, backup.name)
+    files = [{"Key": key, "Size": 9} for key in (backup.name, *days)]
+    stubber.add_response("list_objects_v2", {"Contents": files}, LISTED)
+    nothing_unfinished(stubber)
+    for _file in old:
+        stubber.add_client_error("delete_object", "ObjectLockedByBucketPolicy")
+    assert storage.copy(backup, NOW) == "r2"
+    [record] = caplog.records
+    assert f"Old backups that the storage did not delete: {len(old)}." in record.message
+    assert "ObjectLockedByBucketPolicy" in record.message
+
+
 @at_b2
 def test_a_key_that_may_not_delete_is_enough(answers, backup, caplog):
-    """With such a key, somebody who breaks into the server cannot delete the backups."""
     storage, stubber = answers
     old = name(NOW - timedelta(days=80))
     takes(stubber, backup.name)
@@ -215,7 +260,7 @@ def test_a_key_that_may_not_delete_is_enough(answers, backup, caplog):
     stubber.add_client_error("list_multipart_uploads", "AccessDenied", http_status_code=403)
     stubber.add_client_error("delete_object", "AccessDenied", http_status_code=403)
     assert storage.copy(backup, NOW) == "b2"
-    assert f"The old backup {old} could not be deleted" in caplog.text
+    assert "Old backups that the storage did not delete: 1." in caplog.text
     assert "Unfinished uploads could not be removed" in caplog.text
 
 
