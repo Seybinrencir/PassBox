@@ -257,6 +257,7 @@ The security history keeps logins and changes to the account for 180 days, witho
 - If the Master Password and the Recovery Key are both lost, the vault can never be opened again.
 - If `secrets/totp_key` is lost, the codes of the authenticator apps stop working; users need a backup code, or the admin resets their 2FA.
 - After a 2FA reset, and as long as a user has not set up a mandatory 2FA, the Master Password alone is enough to log in and to set 2FA up.
+- In public mode, everyone with a mailbox can store 5,000 items of 64 KB, about 300 MB. A few hundred accounts are enough to fill the disk of a small server. The system status warns when less than a tenth of it is free.
 - The browser and the operating system come from the User-Agent header, which anyone can change. The new device alert does not catch someone who imitates the owner's browser.
 - PassBox clears a copied secret from the clipboard only while its page is open. Firefox and Safari let a page write to the clipboard only right after a click or a key press, so there the secret is cleared at the first one after the 30 seconds. The clipboard history of the system, such as Windows' Win+V or a phone keyboard, can keep a copy.
 

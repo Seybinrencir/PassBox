@@ -41,7 +41,7 @@ You invite everyone else in the app, under "Admin" and "Manage invites". A link 
 
 - **Users:** disable or delete an account, make someone else an admin, or turn off the two-step verification of a user who has lost their phone and their backup codes. You see addresses and the number of items, never what is in a vault.
 - **Invites:** create links, and cancel the ones that nobody has used yet.
-- **Settings:** choose who can register. At first, only people with an invite can. You can open registration to everyone, which needs email, or close it. You can also make two-step verification mandatory for everyone.
+- **Settings:** choose who can register. At first, only people with an invite can. You can open registration to everyone, which needs email, or close it. Open it only if you trust the people who can reach the server: every account can store about 300 MB. You can also make two-step verification mandatory for everyone.
 - **System status:** see whether the services answer and how full the disk is, and send yourself a test email.
 
 There is always at least one admin. If you cannot log in with the admin account any more, run `create_admin_invite` again with another address. It works in every mode, and the new admin can turn off the two-step verification of the old one.
