@@ -1,9 +1,18 @@
 # The PassBox installation: six services, three networks. Settings come from the .env file and
 # secret values from the secrets/ folder; scripts/setup.sh prepares both.
+#
+# The images have the version of this file. As long as it is not published, Docker builds them
+# from the source.
 name: passbox
 
 x-service: &service
   restart: unless-stopped
+  # Someone who breaks into a service can neither change its files nor become root in it. What a
+  # service has to write goes to a volume or to memory (tmpfs).
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   # Docker does not limit logs by itself, and they would fill the disk of a small server.
   logging:
     driver: json-file
@@ -11,7 +20,7 @@ x-service: &service
 
 x-backend: &backend
   <<: *service
-  image: passbox-backend
+  image: ghcr.io/seybinrencir/passbox-backend:0.1.0
   build: ./backend
   environment: &backend-environment
     PASSBOX_HOST: ${PASSBOX_HOST:?the .env file is missing, run scripts/setup.sh first}
@@ -31,13 +40,32 @@ x-alive-check: &alive-check
   start_period: 60s
   start_interval: 1s
 
+x-nginx-image: &nginx-image
+  image: ghcr.io/seybinrencir/passbox-nginx:0.1.0
+  build:
+    context: .
+    dockerfile: nginx/Dockerfile
+
 services:
+  # Creates the certificate of the "own" mode and ends before nginx starts. Root here is the only
+  # user who can read the key of the CA, and nginx does not run as root.
+  certificate:
+    <<: [*service, *nginx-image]
+    restart: "no"
+    user: root
+    # Gives the files that nginx has to read to its group.
+    cap_add: [CHOWN]
+    network_mode: none
+    entrypoint: [passbox-certificate]
+    environment:
+      PASSBOX_HOST: ${PASSBOX_HOST:?the .env file is missing, run scripts/setup.sh first}
+      PASSBOX_TLS: ${PASSBOX_TLS:-own}
+    volumes: [certificates:/var/lib/passbox]
+
   nginx:
-    <<: *service
-    image: passbox-nginx
-    build:
-      context: .
-      dockerfile: nginx/Dockerfile
+    <<: [*service, *nginx-image]
+    # The answers that wait for a slow browser are in here too.
+    tmpfs: ["/tmp:size=256m"]
     ports:
       - "${PASSBOX_HTTP_PORT:-80}:80"
       - "${PASSBOX_HTTPS_PORT:-443}:443"
@@ -53,6 +81,7 @@ services:
     volumes: [certificates:/var/lib/passbox]
     networks: [public, app]
     depends_on:
+      certificate: { condition: service_completed_successfully }
       web: { condition: service_healthy }
     healthcheck:
       test: [CMD, passbox-healthcheck]
@@ -106,6 +135,8 @@ services:
   db:
     <<: *service
     image: postgres:17
+    user: postgres
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999"]
     environment:
       POSTGRES_USER: passbox
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -125,6 +156,7 @@ services:
   redis:
     <<: *service
     image: redis:7.4
+    user: redis
     # Writes nothing to disk: the queue and the cache can be rebuilt, no vault data is kept here.
     command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 128mb, --maxmemory-policy, noeviction]
     tmpfs: [/data]

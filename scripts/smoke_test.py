@@ -374,10 +374,27 @@ def only_web_sees_the_totp_key(stack: Stack) -> None:
         assert stack.execute(service, "test", "-e", path).returncode == 1, service
 
 
-def backend_does_not_run_as_root(stack: Stack) -> None:
-    """the backend does not run as root"""
-    for service in ("web", "worker", "beat"):
-        assert stack.execute(service, "id", "-u").stdout.strip() == "10001", service
+def services_are_locked_down(stack: Stack) -> None:
+    """no service is root, has a capability or can change its files"""
+    for service in SERVICES:
+        status = stack.execute(service, "cat", "/proc/1/status").stdout
+        lines = dict(line.split(":\t", 1) for line in status.splitlines() if ":\t" in line)
+        assert "0" not in lines["Uid"].split(), f"{service}: {lines['Uid']}"
+        # What it has now, and what it could get back at the most.
+        assert not int(lines["CapEff"], 16) | int(lines["CapBnd"], 16), f"{service}: {status}"
+        assert lines["NoNewPrivs"] == "1", service
+        write = stack.execute(service, "touch", "/etc/smoke-test")
+        assert "Read-only file system" in write.stderr, f"{service}: {write.stderr}"
+
+
+def nginx_cannot_read_the_key_of_the_ca(stack: Stack) -> None:
+    """nginx cannot read the key of the PassBox CA, and the container that can has ended"""
+    folder = f"/var/lib/passbox/own/{stack.host}"
+    assert stack.execute("nginx", "cat", f"{folder}/ca.crt").returncode == 0
+    key = stack.execute("nginx", "cat", f"{folder}/ca.key")
+    assert "Permission denied" in key.stderr, key
+    certificate = stack.containers()["certificate"]
+    assert (certificate["State"], certificate["ExitCode"]) == ("exited", 0), certificate
 
 
 def health_answers_over_https(stack: Stack) -> None:
@@ -505,11 +522,11 @@ def own_certificate_fits_every_device(stack: Stack) -> None:
     assert lifetime(certificate) <= 825 * DAY, certificate
 
 
-def own_ca_cannot_vouch_for_other_sites(_stack: Stack) -> None:
+def own_ca_cannot_vouch_for_other_sites(stack: Stack) -> None:
     """the PassBox CA cannot sign a certificate for another address"""
     script = """
         set -e
-        /docker-entrypoint.d/17-own-certificate.sh > /dev/null
+        passbox-certificate > /dev/null
         cd "/var/lib/passbox/own/$PASSBOX_HOST"
         openssl verify -x509_strict -CAfile ca.crt server.crt
         for name in DNS:bank.example IP:198.51.100.7 IP:2001:db8::1; do
@@ -521,8 +538,8 @@ def own_ca_cannot_vouch_for_other_sites(_stack: Stack) -> None:
         done
     """
     for host in (IP, DOMAIN):
-        settings = ("-e", "PASSBOX_TLS=own", "-e", f"PASSBOX_HOST={host}")
-        shell = ("--entrypoint", "sh", "passbox-nginx", "-c", script)
+        settings = ("-e", "PASSBOX_TLS=own", "-e", f"PASSBOX_HOST={host}", "--user", "root")
+        shell = ("--entrypoint", "sh", stack.containers()["nginx"]["Image"], "-c", script)
         run("docker", "run", "--rm", *settings, *shell)
 
 
@@ -642,7 +659,8 @@ STAGES: list[tuple[str, Step, list[Step]]] = [
             worker_sends_the_test_email,
             only_worker_sees_the_smtp_password,
             only_web_sees_the_totp_key,
-            backend_does_not_run_as_root,
+            services_are_locked_down,
+            nginx_cannot_read_the_key_of_the_ca,
             health_answers_over_https,
             http_leads_to_https,
             interface_is_served,
