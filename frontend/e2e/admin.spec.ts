@@ -18,12 +18,12 @@ import {
   newEmail,
   readCode,
   readEmail,
-  resetSettings,
+  restoreInstallation,
   sendsEmail,
 } from "./installation";
 
-// The other tests expect the settings of a new installation, also after a test that failed.
-test.afterEach(resetSettings);
+// The other tests expect a new installation, also after a test that failed.
+test.afterEach(restoreInstallation);
 
 /** Registers an admin, and someone who the admin invites, each in a browser of their own. */
 async function registerBoth(

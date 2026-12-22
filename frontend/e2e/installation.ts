@@ -84,19 +84,32 @@ export function expireInvite(email: string): void {
   manage("shell", "-c", code);
 }
 
-/** The settings that a new installation starts with. */
-export function resetSettings(): void {
-  manage(
-    "shell",
-    "-c",
-    "from apps.instance.models import InstanceSettings; InstanceSettings.objects.all().delete()",
-  );
+let formerAdmins: string[] = [];
+
+/** Every other admin becomes a user until `restoreInstallation`, which gives the rights back. */
+export function makeOnlyAdmin(email: string): void {
+  const code = [
+    "from apps.accounts.models import User",
+    `others = User.objects.filter(is_staff=True).exclude(email="${email}")`,
+    "print(*others.values_list('pk', flat=True))",
+    "others.update(is_staff=False)",
+  ].join("\n");
+  formerAdmins = manage("shell", "-c", code).match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-\w{12}/g) ?? [];
 }
 
-/** Every other admin becomes a user, because the tests share one installation. */
-export function makeOnlyAdmin(email: string): void {
-  const code = `from apps.accounts.models import User; User.objects.exclude(email="${email}").update(is_staff=False)`;
+/**
+ * Undoes what the tests of the admin change for everyone: the settings go back to those of a new
+ * installation. The tests share one, which can also be the one that someone develops with.
+ */
+export function restoreInstallation(): void {
+  const code = [
+    "from apps.accounts.models import User",
+    "from apps.instance.models import InstanceSettings",
+    "InstanceSettings.objects.all().delete()",
+    `User.objects.filter(pk__in=${JSON.stringify(formerAdmins)}).update(is_staff=True)`,
+  ].join("\n");
   manage("shell", "-c", code);
+  formerAdmins = [];
 }
 
 interface Mail {
