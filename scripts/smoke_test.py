@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Installs PassBox with real containers, then tests the infrastructure and the interface.
 
-Pebble replaces Let's Encrypt and Mailpit replaces the SMTP server. The test uses its own project
-name, free ports and a temporary folder; it does not touch an existing PassBox installation.
+Pebble replaces Let's Encrypt, Mailpit replaces the SMTP server, and two S3 servers replace
+Backblaze B2 and Cloudflare R2. The test uses its own project name, free ports and a temporary
+folder; it does not touch an existing PassBox installation.
 
-    python scripts/smoke_test.py          runs the tests, then removes everything it installed
-    python scripts/smoke_test.py --keep   leaves it running for a closer look
+    python scripts/smoke_test.py                  runs the tests, then removes what it installed
+    python scripts/smoke_test.py --part backups   runs only one part, see PARTS; can be repeated
+    python scripts/smoke_test.py --keep           leaves the last installation running
 
 The browser tests (frontend/e2e) need npm ci and npx playwright install chromium in frontend/.
 They use Chromium; --browser firefox or --browser webkit picks another one and can be repeated.
@@ -19,6 +21,7 @@ import http.client
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -39,9 +42,15 @@ PROJECT = "passbox-smoke"
 IP = "10.213.77.10"
 DOMAIN = "passbox.test"
 PEBBLE_IMAGE = "ghcr.io/letsencrypt/pebble:2.10.3"
+FILES = ["docker-compose.yml", "docker-compose.test.yml"]
 HEALTH = "/api/v1/health/"
 AUTH = "/api/v1/auth/"
 SERVICES = {"nginx", "web", "worker", "beat", "db", "redis"}
+BUCKET = "passbox-backups"
+STORAGE_KEY_ID = "smoke-test"  # docker-compose.test.yml
+# What scripts/backup.sh asks for: the number of the storage and its endpoint.
+B2 = ("1", "s3.eu-central-003.backblazeb2.com")
+R2 = ("2", "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com")
 SECURITY_HEADERS = {
     "content-security-policy",
     "x-content-type-options",
@@ -56,10 +65,17 @@ DAY = 24 * 60 * 60
 
 
 def run(
-    *command: str, env: dict | None = None, check: bool = True, cwd: Path = ROOT
+    *command: str,
+    env: dict | None = None,
+    check: bool = True,
+    cwd: Path = ROOT,
+    answers: bytes | None = None,
 ) -> subprocess.CompletedProcess:
-    result = subprocess.run(
-        command, cwd=cwd, env=env, capture_output=True, encoding="utf-8", errors="replace"
+    # Not in text mode: on Windows, a \r would be added to every answer.
+    result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, input=answers)
+    result.stdout, result.stderr = (
+        output.decode(errors="replace").replace("\r\n", "\n")
+        for output in (result.stdout, result.stderr)
     )
     if check and result.returncode != 0:
         raise RuntimeError(f"{' '.join(command)}\n{result.stdout}\n{result.stderr}")
@@ -109,11 +125,12 @@ class Stack:
     def __init__(self, workdir: Path, browsers: list[str]) -> None:
         self.workdir = workdir
         self.browsers = browsers
-        self.files = ["docker-compose.yml", "docker-compose.test.yml"]
+        self.files = list(FILES)
         self.https_port = free_port()
         self.proxy_port = free_port()
         # The developer's own settings must not get into the test.
-        prefixes = ("PASSBOX_", "ACME_", "EMAIL_", "COMPOSE_")
+        prefixes = ("PASSBOX_", "ACME_", "EMAIL_", "BACKUP_", "AWS_", "COMPOSE_")
+        self.storage_key = secrets.token_hex(20)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(prefixes)} | {
             "SMOKE_DIR": workdir.as_posix(),
             "PASSBOX_SECRETS_DIR": (workdir / "secrets").as_posix(),
@@ -123,9 +140,13 @@ class Stack:
             "PASSBOX_HOST": IP,
             "PASSBOX_TLS": "own",
             "EMAIL_HOST": "mailpit",
+            "SMOKE_STORAGE_KEY": self.storage_key,
         }
         self.cafile = workdir / "ca.pem"
         self.certificate_before: dict | None = None
+        self.data_before = ""
+        # Only the person who sets the backups up sees it.
+        self.private_key = ""
 
     @property
     def host(self) -> str:
@@ -138,10 +159,10 @@ class Stack:
     def prepare(self) -> None:
         """Follows the first step of the README with the real script, in a copied folder."""
         (self.workdir / "scripts").mkdir()
-        shutil.copy(ROOT / "scripts" / "setup.sh", self.workdir / "scripts")
+        for script in ("setup.sh", "backup.sh", "restore.sh"):
+            shutil.copy(ROOT / "scripts" / script, self.workdir / "scripts")
         shutil.copy(ROOT / ".env.example", self.workdir)
-        setup = (self.workdir / "scripts" / "setup.sh").as_posix()
-        run(posix_shell(), setup, IP, str(self.https_port))
+        self.script("setup.sh", IP, str(self.https_port))
         # The publicly known test CA that signs Pebble's own address.
         container = run("docker", "create", PEBBLE_IMAGE).stdout.strip()
         try:
@@ -156,6 +177,28 @@ class Stack:
         env_file = str(self.workdir / ".env")
         command = ["docker", "compose", "-p", PROJECT, "--env-file", env_file, *files, *args]
         return run(*command, env=self.env, check=check)
+
+    def script(
+        self, name: str, *args: str, answers: tuple[str, ...] = (), check: bool = True
+    ) -> subprocess.CompletedProcess:
+        """Runs a script of the project in the copied folder, and types the answers."""
+        env = self.env | {
+            "COMPOSE_PROJECT_NAME": PROJECT,
+            "COMPOSE_FILE": os.pathsep.join(str(ROOT / file) for file in self.files),
+            "COMPOSE_ENV_FILES": str(self.workdir / ".env"),
+            # Git for Windows would turn the paths inside of a container into paths of Windows.
+            "MSYS_NO_PATHCONV": "1",
+        }
+        path = (self.workdir / "scripts" / name).as_posix()
+        typed = "".join(f"{answer}\n" for answer in answers)
+        return run(posix_shell(), path, *args, env=env, check=check, answers=typed.encode())
+
+    def python(self, code: str) -> str:
+        """Runs the code in worker, with the settings and the models of PassBox."""
+        command = ("python", "manage.py", "shell", "--verbosity=0", "-c", code)
+        result = self.execute("worker", *command)
+        assert result.returncode == 0, result.stderr
+        return result.stdout
 
     def up(self, *args: str) -> None:
         self.compose("up", "-d", "--wait", "--wait-timeout", "240", *args)
@@ -266,12 +309,11 @@ def move_behind_a_proxy(stack: Stack) -> None:
     stack.up("--no-deps", "nginx")
 
 
-def move_to_localhost(stack: Stack) -> None:
+def install_at_localhost(stack: Stack) -> None:
     """The only address of the test that a browser on this computer can reach."""
-    stack.files.remove("docker-compose.proxy.yml")
-    stack.files.append(lift_login_limit(stack))
-    stack.env |= {"PASSBOX_HOST": "localhost", "PASSBOX_TLS": "own"}
-    stack.up()
+    stack.files = [*FILES, lift_login_limit(stack)]
+    stack.env |= {"PASSBOX_HOST": "localhost", "PASSBOX_TLS": "own", "EMAIL_HOST": "mailpit"}
+    stack.up("--build")
     stack.trust_own_ca()
 
 
@@ -302,6 +344,115 @@ def lift_login_limit(stack: Stack) -> str:
 def turn_email_off(stack: Stack) -> None:
     stack.env["EMAIL_HOST"] = ""
     stack.up()
+
+
+def start_again(stack: Stack) -> None:
+    """Like after an update: new containers, only the volumes stay."""
+    stack.data_before = data_of(stack)
+    stack.compose("down")
+    stack.up()
+
+
+def data_of(stack: Stack) -> str:
+    """Everything in the database. The list of the sessions changes with every request."""
+    tables = ("--exclude-table=django_session", "--exclude-table=security_usersession")
+    command = ("pg_dump", "--username", "passbox", "--data-only", *tables, "passbox")
+    dump = stack.execute("db", *command)
+    assert dump.returncode == 0, dump.stderr
+    # The lines of a table have no fixed order, and pg_dump writes a random word into every dump.
+    lines = [line for line in dump.stdout.splitlines() if not line.startswith("\\")]
+    return "\n".join(sorted(lines))
+
+
+def set_up_backups_at_b2(stack: Stack) -> None:
+    install_at_localhost(stack)
+    browser(stack, "backup.spec.ts", PASSBOX_BACKUP="before")
+    # Until the end, so that they are also removed with the rest.
+    stack.env["COMPOSE_PROFILES"] = "storage"
+    stack.up()
+    for storage in (B2, R2):
+        fill_the_bucket(stack, storage)
+    setup = stack.script("backup.sh", "setup", answers=("yes", *answers_about(stack, B2)))
+    [stack.private_key] = re.findall(r"^ +(AGE-SECRET-KEY-1\w+)$", setup.stdout, re.MULTILINE)
+    assert "It is on this server and at Backblaze B2." in setup.stdout, setup.stdout
+
+
+def move_backups_to_r2(stack: Stack) -> None:
+    setup = stack.script("backup.sh", "setup", answers=("", *answers_about(stack, R2)))
+    assert "AGE-SECRET-KEY" not in setup.stdout, "there are new keys, although nobody wanted any"
+    assert "It is on this server and at Cloudflare R2." in setup.stdout, setup.stdout
+
+
+def answers_about(stack: Stack, storage: tuple[str, str]) -> tuple[str, ...]:
+    number, endpoint = storage
+    return (number, endpoint, BUCKET, STORAGE_KEY_ID, stack.storage_key)
+
+
+def in_the_bucket(stack: Stack, storage: tuple[str, str], code: str) -> str:
+    """Runs the code with the client that PassBox itself uses for the copies."""
+    settings = f"""
+from datetime import timedelta
+from django.conf import settings
+from django.utils import timezone
+settings.BACKUP_STORAGE = "https://{storage[1]}/{BUCKET}"
+settings.BACKUP_STORAGE_KEY_ID = "{STORAGE_KEY_ID}"
+settings.BACKUP_STORAGE_KEY = "{stack.storage_key}"
+from apps.instance.storage import Storage
+storage = Storage()
+s3, bucket = storage.client, {{"Bucket": storage.bucket}}
+
+def name(host, days):
+    time = timezone.now() - timedelta(days=days)
+    return f"passbox-{{host}}-{{time:%Y-%m-%dT%H-%M-%SZ}}.dump.age"
+"""
+    return stack.python(settings + code)
+
+
+def fill_the_bucket(stack: Stack, storage: tuple[str, str]) -> None:
+    """Creates the bucket, with backups that PassBox and another installation made before."""
+    create = """
+region = {"LocationConstraint": s3.meta.region_name}
+s3.create_bucket(**bucket, CreateBucketConfiguration=region)
+if storage.provider == "b2":
+    versions = {"Status": "Enabled"}
+    s3.put_bucket_versioning(**bucket, VersioningConfiguration=versions)
+names = [name("localhost", days) for days in range(1, 40)]
+names += [name("198.51.100.7", 400), "passbox-notes.txt"]
+for key in names:
+    s3.put_object(**bucket, Key=key, Body=b"old")
+# This hides the backup at B2 and deletes it at R2.
+s3.delete_object(**bucket, Key=names[38])
+"""
+    in_the_bucket(stack, storage, create)
+
+
+def lose_the_server(stack: Stack) -> None:
+    """Only the files that the admin has stored elsewhere are left: .env and secrets/. They get a
+    new server with an empty PassBox, and restore the newest backup from the storage."""
+    listed = stack.script("restore.sh").stdout
+    newest = next(line for line in listed.splitlines() if line.startswith("passbox-localhost-"))
+    name = newest.split()[0]
+    wrong = stack.script("restore.sh", name, answers=("yes", other_private_key(stack)), check=False)
+    assert wrong.returncode == 1, wrong.stdout
+    assert "Nothing was changed. The private key does not belong" in wrong.stderr, wrong.stderr
+    browser(stack, "backup.spec.ts", PASSBOX_BACKUP="kept")
+
+    stack.compose("down")
+    for volume in ("postgres", "backups"):
+        run("docker", "volume", "rm", f"{PROJECT}_{volume}")
+    stack.up()
+    users = stack.python("print(User.objects.count())").strip()
+    assert users == "0", f"the new server is not empty: {users}"
+    listed = stack.script("restore.sh").stdout
+    [line] = [line for line in listed.splitlines() if line.startswith(name)]
+    assert line.endswith("  Cloudflare R2"), line
+    restored = stack.script("restore.sh", name, answers=("yes", stack.private_key))
+    assert "PassBox runs again, with the data of the backup." in restored.stdout, restored.stdout
+
+
+def other_private_key(stack: Stack) -> str:
+    keys = stack.execute("worker", "age-keygen").stdout
+    return re.findall(r"^AGE-SECRET-KEY-1\w+$", keys, re.MULTILINE)[0]
 
 
 # Checks; their name is the first line of the docstring. A text that they return is shown too.
@@ -612,6 +763,11 @@ def proxy_mode_locks_out_only_one_address(stack: Stack) -> None:
 
 def interface_works_in_a_browser(stack: Stack) -> str:
     """registration, login and the vault work in a browser"""
+    return browser(stack)
+
+
+def browser(stack: Stack, *files: str, **settings: str) -> str:
+    """Runs these tests of frontend/e2e, or all of them."""
     frontend = ROOT / "frontend"
     playwright = frontend / "node_modules" / "@playwright" / "test" / "cli.js"
     assert playwright.is_file(), "the browser tests need npm ci in frontend/"
@@ -627,13 +783,15 @@ def interface_works_in_a_browser(stack: Stack) -> str:
         "PASSBOX_MANAGE": json.dumps(["docker", "exec", "-i", web, "python", "manage.py"]),
         "PASSBOX_PG_DUMP": json.dumps(dump),
         "PASSBOX_MAILPIT": mailpit,
+        **settings,
     }
     projects = [f"--project={browser}" for browser in stack.browsers]
     # A folder for each installation, or the second run would delete the traces of the first.
-    output = frontend / "test-results" / ("with-email" if mailpit else "without-email")
+    name = "-".join(["with-email" if mailpit else "without-email", *settings.values()])
+    output = frontend / "test-results" / name
     command = ("node", str(playwright), "test", "-c", "e2e", f"--output={output}", *projects)
     try:
-        return run(*command, env=env, cwd=frontend).stdout
+        return run(*command, *files, env=env, cwd=frontend).stdout
     except RuntimeError:
         # Next to the traces, so that a test that fails only in GitHub Actions can be looked into.
         # The next stage recreates the containers, and their logs with them.
@@ -643,88 +801,218 @@ def interface_works_in_a_browser(stack: Stack) -> str:
         raise
 
 
+def nothing_was_lost(stack: Stack) -> str:
+    """no data is lost when the containers are created again"""
+    before, after = stack.data_before, data_of(stack)
+    assert len(before) > 10_000, "there was hardly any data"
+    assert before == after
+    return f"{before.count(chr(10)):,} lines of the database are the same"
+
+
+def only_worker_sees_the_key_of_the_storage(stack: Stack) -> None:
+    """only worker sees the key of the storage"""
+    path = "/run/secrets/backup_storage_key"
+    assert stack.execute("worker", "cat", path).stdout == stack.storage_key
+    for service in ("web", "beat", "nginx"):
+        assert stack.execute(service, "test", "-e", path).returncode == 1, service
+
+
+def private_key_is_not_on_the_server(stack: Stack) -> None:
+    """the private key of the backups is nowhere on the server"""
+    assert stack.private_key
+    files = [stack.workdir / ".env", *(stack.workdir / "secrets").iterdir()]
+    places = {str(file): file.read_text(encoding="utf-8") for file in files}
+    places["the logs"] = stack.compose("logs").stdout
+    places["the database"] = data_of(stack)
+    names = [item["Name"] for item in stack.containers().values()]
+    places["the settings of the containers"] = run("docker", "inspect", *names).stdout
+    found = [place for place, text in places.items() if stack.private_key in text]
+    assert not found, found
+    grep = stack.execute("worker", "grep", "-r", stack.private_key, "/backups")
+    assert grep.returncode == 1, grep
+
+
+def backup_is_encrypted_and_copied(stack: Stack) -> str:
+    """the backup is encrypted, and the copy is the same"""
+    settings = (stack.workdir / ".env").read_text(encoding="utf-8")
+    [chosen] = re.findall(r"^BACKUP_STORAGE=(.+)$", settings, re.MULTILINE)
+    storage = B2 if B2[1] in chosen else R2
+    code = """
+from hashlib import sha256
+run = BackupRun.objects.latest("id")
+own = (settings.BACKUP_FOLDER / run.name).read_bytes()
+copy = s3.get_object(**bucket, Key=run.name)["Body"].read()
+assert own == copy and len(own) == run.size_bytes
+assert own.startswith(b"age-encryption.org/v1\\n-> X25519 ")
+# The email of the vault, and how a file of pg_dump starts.
+assert b"backup@example.com" not in own and b"PGDMP" not in own
+print(run.name, len(own), "bytes")
+"""
+    return in_the_bucket(stack, storage, "from apps.instance.models import BackupRun" + code)
+
+
+def old_copies_are_gone(stack: Stack, storage: tuple[str, str]) -> None:
+    code = """
+from apps.instance.backups import host_of
+import json
+copies = list(storage.copies())
+print(json.dumps({
+    "own": [c.visible for c in copies if host_of(c.name) == "localhost"],
+    "others": [c.visible for c in copies if host_of(c.name) != "localhost"],
+}))
+"""
+    left = json.loads(in_the_bucket(stack, storage, code))
+    # Seven days and up to four weeks, and nothing that is only hidden.
+    assert 9 <= len(left["own"]) <= 12, left
+    assert all(left["own"]), left
+    assert left["others"] == [True, True], left
+
+
+def b2_keeps_no_old_versions(stack: Stack) -> None:
+    """old backups are gone from B2, which would only hide them, and other files are still there"""
+    old_copies_are_gone(stack, B2)
+
+
+def r2_keeps_only_the_newest(stack: Stack) -> None:
+    """old backups are gone from R2, and other files are still there"""
+    old_copies_are_gone(stack, R2)
+
+
+def backup_says_what_is_wrong(stack: Stack) -> None:
+    """a wrong key, a wrong bucket and a storage that does not answer are named"""
+    compose = ("exec", "-T", "-e")
+    command = ("worker", "python", "manage.py", "make_backup")
+    for setting, message in {
+        "BACKUP_STORAGE_KEY_ID=wrong": "The storage refuses the key.",
+        f"BACKUP_STORAGE=https://{B2[1]}/missing": "The storage does not know the bucket.",
+        "BACKUP_STORAGE=https://s3.nowhere.backblazeb2.com/missing": "The storage does not answer.",
+        "BACKUP_STORAGE=https://example.com/bucket": "The settings of the storage are wrong.",
+        "BACKUP_PUBLIC_KEY=age1wrong": "The database could not be saved.",
+    }.items():
+        result = stack.compose(*compose, setting, *command, check=False)
+        assert result.returncode == 1, setting
+        assert message in result.stderr, f"{setting}: {result.stderr}"
+    # The panel shows the newest attempt.
+    assert stack.script("backup.sh").returncode == 0
+
+
+def vault_opens_after_the_restore(stack: Stack) -> str:
+    """the vault opens with the old password after the restore, and closed sessions stay closed"""
+    return browser(stack, "backup.spec.ts", PASSBOX_BACKUP="after")
+
+
 def lifetime(certificate: dict) -> float:
     start, end = (ssl.cert_time_to_seconds(certificate[key]) for key in ("notBefore", "notAfter"))
     return end - start
 
 
 Step = Callable[[Stack], str | None]
-# The installations are entered one by one. Checks change nothing, so they run at the same time.
-STAGES: list[tuple[str, Step, list[Step]]] = [
-    (
-        "IP address, PassBox's own certificate",
-        install_with_own_certificate,
-        [
-            all_services_are_healthy,
-            only_nginx_publishes_ports,
-            only_worker_and_nginx_reach_the_internet,
-            worker_sends_the_test_email,
-            only_worker_sees_the_smtp_password,
-            only_web_sees_the_totp_key,
-            services_are_locked_down,
-            nginx_cannot_read_the_key_of_the_ca,
-            health_answers_over_https,
-            http_leads_to_https,
-            interface_is_served,
-            security_headers_are_present_once,
-            hsts_is_not_sent,
-            other_hosts_are_refused,
-            oversized_requests_are_refused,
-            log_hides_queries_and_forged_addresses,
-            first_admin_gets_a_link,
-            login_needs_a_csrf_token,
-            forged_addresses_do_not_escape_the_lockout,
-            own_certificate_fits_every_device,
-            own_ca_cannot_vouch_for_other_sites,
-        ],
-    ),
-    (
-        "nginx container recreated",
-        recreate_nginx,
-        # The limit stays reached for a while, so no other check here may need these endpoints.
-        [certificate_is_kept, login_requests_are_limited],
-    ),
-    (
-        "IP address, Let's Encrypt",
-        switch_to_letsencrypt,
-        [
-            letsencrypt_gives_a_short_lived_ip_certificate,
-            health_answers_over_https,
-            http_leads_to_https,
-            hsts_is_sent,
-        ],
-    ),
-    ("nginx container recreated", recreate_nginx, [certificate_is_kept]),
-    (
-        "domain name, Let's Encrypt",
-        switch_to_domain,
-        [
-            all_services_are_healthy,
-            letsencrypt_gives_a_domain_certificate,
-            health_answers_over_https,
-            http_leads_to_https,
-            other_hosts_are_refused,
-        ],
-    ),
-    (
-        "behind another proxy",
-        move_behind_a_proxy,
-        [
-            proxy_mode_listens_only_on_localhost,
-            proxy_mode_answers,
-            proxy_mode_trusts_only_the_last_address,
-            proxy_mode_locks_out_only_one_address,
-        ],
-    ),
-    ("localhost, with email", move_to_localhost, [interface_works_in_a_browser]),
-    ("localhost, without email", turn_email_off, [interface_works_in_a_browser]),
-]
+Stage = tuple[str, Step, list[Step]]
+# Every part can run on its own, and GitHub Actions gives each of them its own computer. Within a
+# part, the stages build on each other. Checks change nothing, so they run at the same time.
+PARTS: dict[str, list[Stage]] = {
+    "infrastructure": [
+        (
+            "IP address, PassBox's own certificate",
+            install_with_own_certificate,
+            [
+                all_services_are_healthy,
+                only_nginx_publishes_ports,
+                only_worker_and_nginx_reach_the_internet,
+                worker_sends_the_test_email,
+                only_worker_sees_the_smtp_password,
+                only_web_sees_the_totp_key,
+                services_are_locked_down,
+                nginx_cannot_read_the_key_of_the_ca,
+                health_answers_over_https,
+                http_leads_to_https,
+                interface_is_served,
+                security_headers_are_present_once,
+                hsts_is_not_sent,
+                other_hosts_are_refused,
+                oversized_requests_are_refused,
+                log_hides_queries_and_forged_addresses,
+                first_admin_gets_a_link,
+                login_needs_a_csrf_token,
+                forged_addresses_do_not_escape_the_lockout,
+                own_certificate_fits_every_device,
+                own_ca_cannot_vouch_for_other_sites,
+            ],
+        ),
+        (
+            "nginx container recreated",
+            recreate_nginx,
+            # The limit stays reached for a while, so no other check here may need these endpoints.
+            [certificate_is_kept, login_requests_are_limited],
+        ),
+        (
+            "IP address, Let's Encrypt",
+            switch_to_letsencrypt,
+            [
+                letsencrypt_gives_a_short_lived_ip_certificate,
+                health_answers_over_https,
+                http_leads_to_https,
+                hsts_is_sent,
+            ],
+        ),
+        ("nginx container recreated", recreate_nginx, [certificate_is_kept]),
+        (
+            "domain name, Let's Encrypt",
+            switch_to_domain,
+            [
+                all_services_are_healthy,
+                letsencrypt_gives_a_domain_certificate,
+                health_answers_over_https,
+                http_leads_to_https,
+                other_hosts_are_refused,
+            ],
+        ),
+        (
+            "behind another proxy",
+            move_behind_a_proxy,
+            [
+                proxy_mode_listens_only_on_localhost,
+                proxy_mode_answers,
+                proxy_mode_trusts_only_the_last_address,
+                proxy_mode_locks_out_only_one_address,
+            ],
+        ),
+    ],
+    "interface": [
+        ("localhost, with email", install_at_localhost, [interface_works_in_a_browser]),
+        ("localhost, without email", turn_email_off, [interface_works_in_a_browser]),
+        ("all containers created again", start_again, [all_services_are_healthy, nothing_was_lost]),
+    ],
+    "backups": [
+        (
+            "backups at Backblaze B2",
+            set_up_backups_at_b2,
+            [
+                backup_is_encrypted_and_copied,
+                b2_keeps_no_old_versions,
+                only_worker_sees_the_key_of_the_storage,
+                private_key_is_not_on_the_server,
+            ],
+        ),
+        ("a storage with wrong settings", lambda _stack: None, [backup_says_what_is_wrong]),
+        (
+            "backups at Cloudflare R2",
+            move_backups_to_r2,
+            [backup_is_encrypted_and_copied, r2_keeps_only_the_newest],
+        ),
+        (
+            "backup restored to an empty server",
+            lose_the_server,
+            [all_services_are_healthy, vault_opens_after_the_restore],
+        ),
+    ],
+}
 
 
-def run_stages(stack: Stack) -> tuple[int, list[str]]:
+def run_stages(stack: Stack, stages: list[Stage]) -> tuple[int, list[str]]:
     passed, failed = 0, []
     expected = (AssertionError, OSError, RuntimeError, ValueError, http.client.HTTPException)
-    for title, enter, checks in STAGES:
+    for title, enter, checks in stages:
         started = time.monotonic()
         enter(stack)
         print(f"\n{title} ({time.monotonic() - started:.0f} s)")
@@ -750,7 +1038,9 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true", help="do not remove the stack at the end")
     browsers = ("chromium", "firefox", "webkit")
     parser.add_argument("--browser", action="append", choices=browsers, help="can be repeated")
+    parser.add_argument("--part", action="append", choices=PARTS, help="can be repeated")
     options = parser.parse_args()
+    parts = options.part or ["infrastructure", "interface", "backups"]
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
     workdir = Path(tempfile.mkdtemp(prefix="passbox-smoke-"))
@@ -758,7 +1048,7 @@ def main() -> int:
     passed, failed = 0, []
     try:
         stack.prepare()
-        passed, failed = run_stages(stack)
+        passed, failed = run_stages(stack, [stage for part in parts for stage in PARTS[part]])
     except (AssertionError, OSError, RuntimeError) as error:
         failed.append("installation")
         print(f"\nThe installation could not be completed: {error}")
