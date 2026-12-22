@@ -8,8 +8,11 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM nginx:1.30-alpine
-# openssl creates PassBox's own certificate in "own" mode.
-RUN apk add --no-cache openssl && rm /etc/nginx/conf.d/default.conf
+# The upgrade brings the security fixes that are newer than the base image; nginx itself keeps its
+# version. openssl creates PassBox's own certificate in "own" mode.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache openssl \
+    && rm /etc/nginx/conf.d/default.conf
 # On the first start, the volume takes the folders and their owners from here. nginx writes only to
 # the one of the ACME module; certificate.sh fills the other one as root.
 RUN install -d /var/lib/passbox \
