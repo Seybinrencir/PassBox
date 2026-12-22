@@ -97,7 +97,7 @@ def test_the_history_comes_in_pages():
     times = [event["created_at"] for event in seen]
     assert times == sorted(times, reverse=True)
     assert seen[0]["event"] == "new_device"
-    assert set(seen[0]) == {"id", "event", "created_at", "ip", "browser", "os"}
+    assert set(seen[0]) == {"id", "event", "target", "created_at", "ip", "browser", "os"}
     assert (seen[0]["browser"], seen[0]["os"]) == ("Firefox", "Windows")
 
 

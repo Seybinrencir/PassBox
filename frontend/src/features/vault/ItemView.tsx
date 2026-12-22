@@ -1,6 +1,7 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/Button";
+import { ConfirmButton } from "../../components/ConfirmButton";
 import { CopyButton } from "../../components/CopyButton";
 import { Page } from "../../components/Page";
 import { useI18n } from "../../i18n/context";
@@ -304,68 +305,23 @@ function DeleteItem({
 } & Deleting) {
   const { t } = useI18n();
   const store = useVaultStore();
-  const questionId = useId();
-  const [asking, setAsking] = useState(false);
-  // The buttons that a keyboard was on disappear, so the focus is moved to the one that replaces
-  // them: Cancel when the question opens, Delete again when it closes.
-  const [answered, setAnswered] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<MessageKey | null>(null);
-
-  const remove = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    onDeleting(target.id);
-    try {
-      await store.delete(target);
-    } catch (caught) {
-      onDeleting(null);
-      setBusy(false);
-      setAsking(false);
-      setAnswered(true);
-      if (caught instanceof ItemConflict) onConflict();
-      else setError(errorText(caught));
-    }
-  };
-
   return (
     <div className="mt-8 border-t border-line pt-6">
-      {asking ? (
-        <div role="group" aria-labelledby={questionId} className="space-y-3">
-          <p id={questionId}>{t(question)}</p>
-          <div className="flex flex-wrap gap-3">
-            <Button look="danger" aria-disabled={busy} onClick={() => void remove()}>
-              {t(busy ? "form.busy" : "item.deleteYes")}
-            </Button>
-            <Button
-              look="secondary"
-              autoFocus
-              onClick={() => {
-                setAsking(false);
-                setAnswered(true);
-              }}
-            >
-              {t("item.cancel")}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Button
-          look="secondary"
-          autoFocus={answered}
-          onClick={() => {
-            setAsking(true);
-          }}
-        >
-          {t("item.delete")}
-        </Button>
-      )}
-      {error && (
-        <p role="alert" className="mt-3 text-danger">
-          {t(error)}
-        </p>
-      )}
+      <ConfirmButton
+        label="item.delete"
+        question={t(question)}
+        yes="item.deleteYes"
+        onConfirm={async () => {
+          onDeleting(target.id);
+          try {
+            await store.delete(target);
+          } catch (error) {
+            onDeleting(null);
+            if (!(error instanceof ItemConflict)) throw error;
+            onConflict();
+          }
+        }}
+      />
     </div>
   );
 }

@@ -5,9 +5,12 @@ export type Loaded<T> =
 
 /**
  * Loads data for a screen. `reload` fetches it again and keeps showing the old data meanwhile, so
- * a list does not flash after a change. `load` must not change between renders.
+ * a list does not flash after a change. `update` changes the data that is shown, for a change whose
+ * result is known without asking the server again. `load` must not change between renders.
  */
-export function useLoad<T>(load: () => Promise<T>): [Loaded<T>, () => void] {
+export function useLoad<T>(
+  load: () => Promise<T>,
+): [Loaded<T>, () => void, (change: (data: T) => T) => void] {
   const [state, setState] = useState<Loaded<T>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -29,5 +32,10 @@ export function useLoad<T>(load: () => Promise<T>): [Loaded<T>, () => void] {
   const reload = useCallback(() => {
     setAttempt((previous) => previous + 1);
   }, []);
-  return [state, reload];
+  const update = useCallback((change: (data: T) => T) => {
+    setState((previous) =>
+      previous.status === "ready" ? { status: "ready", data: change(previous.data) } : previous,
+    );
+  }, []);
+  return [state, reload, update];
 }

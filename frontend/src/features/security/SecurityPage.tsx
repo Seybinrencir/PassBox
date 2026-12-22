@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
 import type { Account } from "../../api/account";
 import { ButtonLink } from "../../components/Button";
 import { Page } from "../../components/Page";
+import { Section } from "../../components/Section";
 import { useI18n } from "../../i18n/context";
 import { BackLink } from "../vault/BackLink";
 
@@ -51,25 +51,5 @@ export function SecurityPage({ account }: { account: Account }) {
       </div>
       <BackLink />
     </Page>
-  );
-}
-
-function Section({
-  title,
-  text,
-  children,
-}: {
-  title: string;
-  text: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="flex flex-wrap items-center gap-3 py-4">
-      <div className="min-w-0 flex-1">
-        <h2 className="font-medium">{title}</h2>
-        <p className="text-sm text-muted">{text}</p>
-      </div>
-      {children}
-    </section>
   );
 }

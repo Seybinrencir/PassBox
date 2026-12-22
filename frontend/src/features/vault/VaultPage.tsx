@@ -5,7 +5,7 @@ import { Button, ButtonLink } from "../../components/Button";
 import type { UnlockedVault } from "../../crypto/keys";
 import { useI18n } from "../../i18n/context";
 import { errorText } from "../../i18n/errors";
-import { InvitePage } from "../admin/InvitePage";
+import { AdminRoutes } from "../admin/AdminRoutes";
 import { useSessionStore } from "../auth/sessionContext";
 import { HistoryPage } from "../security/HistoryPage";
 import { PasswordPage } from "../security/PasswordPage";
@@ -70,7 +70,7 @@ export function VaultPage({ account, vault }: { account: Account; vault: Unlocke
           <Route path="security/sessions" element={<SessionsPage />} />
           <Route path="security/two-factor" element={<TwoFactorPage account={account} />} />
           <Route path="security/history" element={<HistoryPage />} />
-          {account.is_admin && <Route path="invite" element={<InvitePage />} />}
+          {account.is_admin && <Route path="admin/*" element={<AdminRoutes account={account} />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       );
@@ -95,8 +95,8 @@ function SessionBar({ account }: { account: Account }) {
           {t("security.title")}
         </ButtonLink>
         {account.is_admin && (
-          <ButtonLink to="/invite" look="secondary" size="small">
-            {t("invite.title")}
+          <ButtonLink to="/admin" look="secondary" size="small">
+            {t("admin.title")}
           </ButtonLink>
         )}
         <Button

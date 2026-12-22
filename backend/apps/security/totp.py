@@ -141,5 +141,13 @@ def confirmed_device(user: User) -> TotpDevice | None:
     return TotpDevice.objects.filter(user=user, confirmed_at__isnull=False).first()
 
 
+def turn_off(user: User) -> bool:
+    """Forgets the authenticator app and the backup codes. Returns whether 2FA was on."""
+    was_on = confirmed_device(user) is not None
+    TotpDevice.objects.filter(user=user).delete()
+    BackupCode.objects.filter(user=user).delete()
+    return was_on
+
+
 def backup_codes_left(user: User) -> int:
     return BackupCode.objects.filter(user=user, used_at__isnull=True).count()

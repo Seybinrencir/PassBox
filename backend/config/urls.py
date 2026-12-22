@@ -2,6 +2,7 @@ from django.urls import include, path
 
 from apps.accounts import views as accounts
 from apps.audit.views import history
+from apps.instance import users as admin_users
 from apps.instance.views import health
 from apps.security import views as security
 from apps.vault import views as vault
@@ -32,6 +33,9 @@ api = [
     path("vaults/", vault.vaults),
     path("vaults/<uuid:vault_id>/items/", vault.ItemsView.as_view()),
     path("vaults/<uuid:vault_id>/items/<uuid:item_id>/", vault.ItemView.as_view()),
+    path("admin/users/", admin_users.users),
+    path("admin/users/<uuid:user_id>/", admin_users.UserView.as_view()),
+    path("admin/users/<uuid:user_id>/2fa/", admin_users.UserTwoFactorView.as_view()),
     path("admin/invites/", accounts.admin_invites),
 ]
 

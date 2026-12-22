@@ -1,0 +1,27 @@
+import { ButtonLink } from "../../components/Button";
+import { Page } from "../../components/Page";
+import { Section } from "../../components/Section";
+import { useI18n } from "../../i18n/context";
+import { BackLink } from "../vault/BackLink";
+
+export function AdminPage() {
+  const { t } = useI18n();
+  return (
+    <Page title={t("admin.title")}>
+      <p className="mt-2 text-muted">{t("admin.text")}</p>
+      <div className="mt-6 divide-y divide-line border-y border-line">
+        <Section title={t("users.title")} text={t("admin.users.text")}>
+          <ButtonLink to="/admin/users" look="secondary" size="small">
+            {t("admin.users.open")}
+          </ButtonLink>
+        </Section>
+        <Section title={t("invite.title")} text={t("invite.text")}>
+          <ButtonLink to="/admin/invites" look="secondary" size="small">
+            {t("invite.submit")}
+          </ButtonLink>
+        </Section>
+      </div>
+      <BackLink />
+    </Page>
+  );
+}

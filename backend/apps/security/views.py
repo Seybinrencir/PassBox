@@ -25,7 +25,7 @@ from .devices import describe
 from .keys import replace_recovery_key, replace_vault_key
 from .lockout import lockout_response
 from .login import MAX_FAILURES, end_pending_login, pending_login
-from .models import BackupCode, TotpDevice, UserSession
+from .models import TotpDevice, UserSession
 from .recovery import (
     begin_recovery,
     check_email_code,
@@ -46,6 +46,7 @@ from .totp import (
     confirmed_device,
     new_backup_codes,
     start_setup,
+    turn_off,
     use_second_factor,
     use_totp_code,
 )
@@ -248,10 +249,7 @@ def disable_two_factor(request: Request) -> Response:
     user = request.user
     with transaction.atomic():
         lock_and_confirm(request, data["auth_key"])
-        was_on = confirmed_device(user) is not None
-        TotpDevice.objects.filter(user=user).delete()
-        BackupCode.objects.filter(user=user).delete()
-        if was_on:
+        if turn_off(user):
             record(request, user, Event.TWO_FACTOR_DISABLED)
     return Response(status=204)
 

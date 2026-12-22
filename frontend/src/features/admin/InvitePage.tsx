@@ -39,7 +39,7 @@ export function InvitePage() {
           <CopyButton key={invite.link} text={invite.link} />
         </div>
       )}
-      <BackLink />
+      <BackLink to="/admin" label="admin.back" />
     </Page>
   );
 }

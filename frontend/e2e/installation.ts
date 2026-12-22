@@ -84,6 +84,12 @@ export function expireInvite(email: string): void {
   manage("shell", "-c", code);
 }
 
+/** Every other admin becomes a user, because the tests share one installation. */
+export function makeOnlyAdmin(email: string): void {
+  const code = `from apps.accounts.models import User; User.objects.exclude(email="${email}").update(is_staff=False)`;
+  manage("shell", "-c", code);
+}
+
 interface Mail {
   ID: string;
   Text: string;

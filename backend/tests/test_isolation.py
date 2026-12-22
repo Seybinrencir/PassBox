@@ -11,10 +11,17 @@ from django.contrib.sessions.models import Session
 from django.urls import URLPattern, get_resolver
 
 from apps.accounts.models import User
-from apps.security.models import UserSession
+from apps.security.models import BackupCode, UserSession
+from apps.security.totp import new_backup_codes
 from apps.vault.models import VaultItem
 
-from .conftest import Browser, create_user, item_data, random_base64
+from .conftest import (
+    Browser,
+    create_user,
+    item_data,
+    random_base64,
+    turn_on_two_factor,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -50,6 +57,9 @@ FOR_OWNERS = {
     "vaults/<uuid:vault_id>/items/<uuid:item_id>/": "PUT, DELETE",
 }
 FOR_ADMINS = {
+    "admin/users/": "GET",
+    "admin/users/<uuid:user_id>/": "PATCH, DELETE",
+    "admin/users/<uuid:user_id>/2fa/": "DELETE",
     "admin/invites/": "POST",
 }
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
@@ -97,12 +107,70 @@ def test_without_a_session_everything_else_is_closed(browser, route, method):
 
 
 @pytest.mark.parametrize("method", METHODS)
-@pytest.mark.parametrize("path", FOR_ADMINS)
-def test_admin_endpoints_are_closed_to_users(browser, path, method):
+@pytest.mark.parametrize("route", FOR_ADMINS)
+def test_admin_endpoints_are_closed_to_users(route, method):
+    """The answer is the same for an ID that exists, for one that does not and for one's own."""
+    user, browser = logged_in("ayse@example.com")
+    other = create_user("mehmet@example.com")
+    before = list(User.objects.order_by("pk").values())
+    for user_id in (other.pk, uuid.uuid4(), user.pk):
+        response = request(browser, method, address(route, user_id=user_id))
+        assert response.status_code == 403
+        assert method == "HEAD" or response.json() == {"code": "permission_denied"}
+    assert list(User.objects.order_by("pk").values()) == before
+
+
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("route", [route for route in FOR_ADMINS if "<" in route])
+def test_an_id_that_does_not_exist_is_not_found_for_an_admin(browser, route, method):
     key = random_base64(32)
-    create_user("ayse@example.com", auth_key=key)
-    browser.login("ayse@example.com", key)
-    assert request(browser, method, path).status_code == 403
+    create_user("admin@example.com", is_admin=True, auth_key=key)
+    browser.login("admin@example.com", key)
+    response = request(browser, method, address(route))
+    assert response.status_code == 404
+    assert method == "HEAD" or response.json() == {"code": "not_found"}
+
+
+def bodies_for_an_admin(method: str, route: str) -> str:
+    """What the request needs so that it succeeds."""
+    return json.dumps(
+        {
+            "PATCH admin/users/<uuid:user_id>/": {"is_admin": True},
+            "POST admin/invites/": {"email": "mehmet@example.com"},
+        }.get(f"{method} {route}", {})
+    )
+
+
+@pytest.mark.parametrize(
+    ("route", "method"),
+    [(route, method) for route, methods in FOR_ADMINS.items() for method in methods.split(", ")],
+)
+def test_no_answer_to_an_admin_contains_keys_or_encrypted_data(browser, route, method):
+    key = random_base64(32)
+    admin = create_user("admin@example.com", is_admin=True, auth_key=key)
+    browser.login("admin@example.com", key)
+    user = create_user("ayse@example.com")
+    turn_on_two_factor(user)
+    new_backup_codes(user)
+    add_item(user)
+    secrets = []
+    for person in (admin, user):
+        secrets += [person.password, person.kdf_salt, person.recovery_kit.auth_key_hash]
+        for copy in person.vault.keys.all():
+            secrets += [copy.wrapped_key, copy.nonce]
+    for item in VaultItem.objects.all():
+        secrets += [item.ciphertext, item.nonce]
+    secrets += BackupCode.objects.values_list("code_hash", flat=True)
+    assert len(secrets) == 2 * 3 + 2 * 2 * 2 + 2 + 10
+    assert all(len(secret) >= 16 for secret in secrets)
+
+    path = address(route, user_id=user.pk)
+    response = request(browser, method, path, body=bodies_for_an_admin(method, route))
+    assert response.status_code in {200, 201, 204}, response.text
+    # The names of the fields, too: an empty or shortened value would not be found above.
+    names = ("password", "kdf", "salt", "nonce", "cipher", "wrapped", "hash", "vault", "secret")
+    found = [text for text in (*secrets, *names) if text in response.text]
+    assert found == []
 
 
 # health/ is left out, because it only reads and has no use for a session.

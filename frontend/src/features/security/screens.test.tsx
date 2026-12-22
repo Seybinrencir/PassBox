@@ -104,6 +104,7 @@ it("shows the history page by page", async () => {
   const event = (id: string, name: string): api.HistoryEvent => ({
     id,
     event: name,
+    target: null,
     created_at: "2026-12-21T10:00:00Z",
     ip: null,
     browser: "Safari",
@@ -121,6 +122,26 @@ it("shows the history page by page", async () => {
   expect(await screen.findByText("Another change to the account")).toBeDefined();
   expect(api.getHistory).toHaveBeenLastCalledWith("1");
   expect(screen.queryByRole("button", { name: "Show older events" })).toBeNull();
+});
+
+it("shows whose account an admin changed, and nothing about the device of the admin", async () => {
+  const base = { created_at: "2026-12-21T10:00:00Z", ip: null, browser: null, os: null };
+  const other = "mehmet@example.com";
+  const device = { ip: "203.0.113.7", browser: "Firefox", os: null };
+  vi.mocked(api.getHistory).mockResolvedValue({
+    events: [
+      { ...base, ...device, id: "1", event: "user_disabled", target: other },
+      { ...base, id: "2", event: "admin_granted", target: null },
+    ],
+    next: null,
+  });
+  show(<HistoryPage />);
+  const [done, received] = await screen.findAllByRole("listitem");
+  expect(done?.textContent).toMatch(
+    /^You disabled an accountmehmet@example\.com.* · Firefox on an unknown system · 203\.0\.113\.7$/,
+  );
+  expect(received?.textContent).toMatch(/^An admin made you an admin/);
+  expect(received?.textContent).not.toMatch(/ · |nknown/);
 });
 
 it.each([

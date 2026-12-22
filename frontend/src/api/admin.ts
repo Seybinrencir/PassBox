@@ -1,0 +1,51 @@
+import { request } from "./client";
+
+/** What an admin sees of a user. The vault stays closed to them. */
+export interface User {
+  id: string;
+  email: string;
+  is_admin: boolean;
+  is_active: boolean;
+  two_factor: boolean;
+  /** With the folders, which the server cannot tell apart. */
+  items: number;
+  created_at: string;
+  /** Null until the first login. */
+  last_login_at: string | null;
+}
+
+interface UserPage {
+  users: User[];
+  /** Where the next page starts, null after the last one. */
+  next: string | null;
+}
+
+export async function listUsers(): Promise<User[]> {
+  const users: User[] = [];
+  let next: string | null = null;
+  do {
+    const query: string = next ? `?after=${next}` : "";
+    const page = (await request("GET", `admin/users/${query}`)) as UserPage;
+    users.push(...page.users);
+    next = page.next;
+  } while (next);
+  return users;
+}
+
+/** Returns the user as they are now. */
+export async function changeUser(
+  id: string,
+  changes: Partial<Pick<User, "is_active" | "is_admin">>,
+): Promise<User> {
+  return (await request("PATCH", `admin/users/${id}/`, changes)) as User;
+}
+
+/** Deletes the account and its vault for good. */
+export async function deleteUser(id: string): Promise<void> {
+  await request("DELETE", `admin/users/${id}/`);
+}
+
+/** For a user who has lost the authenticator app and the backup codes. */
+export async function resetTwoFactor(id: string): Promise<void> {
+  await request("DELETE", `admin/users/${id}/2fa/`);
+}

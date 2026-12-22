@@ -23,6 +23,22 @@ class AuditLog(models.Model):
         TWO_FACTOR_DISABLED = "two_factor_disabled"
         SESSION_CLOSED = "session_closed"
         OTHER_SESSIONS_CLOSED = "other_sessions_closed"
+        # What an admin did to the account of this user.
+        ACCOUNT_DISABLED = "account_disabled"
+        ACCOUNT_ENABLED = "account_enabled"
+        ADMIN_GRANTED = "admin_granted"
+        ADMIN_REVOKED = "admin_revoked"
+        TWO_FACTOR_RESET = "two_factor_reset"
+        # What this user did as an admin.
+        USER_DISABLED = "user_disabled"
+        USER_ENABLED = "user_enabled"
+        USER_ADMIN_GRANTED = "user_admin_granted"
+        USER_ADMIN_REVOKED = "user_admin_revoked"
+        USER_TWO_FACTOR_RESET = "user_two_factor_reset"
+        USER_DELETED = "user_deleted"
+        INVITE_CREATED = "invite_created"
+        INVITE_CANCELLED = "invite_cancelled"
+        SETTINGS_CHANGED = "settings_changed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # The index below starts with the user, a second one would only cost writes.
@@ -30,7 +46,7 @@ class AuditLog(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+", db_index=False
     )
     event = models.CharField(max_length=32, choices=Event)
-    # The session that the event opened or closed.
+    # The session that the event opened or closed, or the account that the admin changed.
     target_id = models.UUIDField(null=True, blank=True)
     ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.CharField(max_length=512, blank=True)

@@ -74,6 +74,20 @@ NOTICES = {
         ),
         "/security",
     ),
+    Event.TWO_FACTOR_RESET: Notice(
+        "Two-step verification was reset / İki adımlı doğrulama sıfırlandı",
+        (
+            "An admin has turned off two-step verification for your PassBox account. Until you set "
+            "it up again, your Master Password alone opens it.",
+            "Bir yönetici PassBox hesabında iki adımlı doğrulamayı kapattı. Yeniden kurana kadar "
+            "hesabın yalnız ana parolanla açılıyor.",
+        ),
+        (
+            "If you did not ask for this, talk to your admin. Set two-step verification up again:",
+            "Bunu sen istemediysen yöneticinle konuş. İki adımlı doğrulamayı yeniden kur:",
+        ),
+        "/security",
+    ),
 }
 
 
@@ -87,18 +101,17 @@ def send_security_email(event_id: str) -> None:
     if entry is None or entry.event not in NOTICES:
         return
     notice = NOTICES[entry.event]
-    device = ", ".join(name or "?" for name in describe(entry.user_agent).values())
     when = entry.created_at.strftime("%Y-%m-%d %H:%M UTC")
-    address = entry.ip or "?"
+    english, turkish = f"When: {when}", f"Ne zaman: {when}"
+    # What an admin did to the account came from no device of the user.
+    if entry.event != Event.TWO_FACTOR_RESET:
+        device = ", ".join(name or "?" for name in describe(entry.user_agent).values())
+        address = entry.ip or "?"
+        english += f"\nDevice: {device}\nAddress: {address}"
+        turkish += f"\nCihaz: {device}\nAdres: {address}"
     link = f"{settings.PASSBOX_URL}{notice.path}" if notice.path else settings.PASSBOX_URL
-    english = (
-        f"{notice.what[0]}\n\nWhen: {when}\nDevice: {device}\nAddress: {address}\n\n"
-        f"{notice.advice[0]}\n\n{link}"
-    )
-    turkish = (
-        f"{notice.what[1]}\n\nNe zaman: {when}\nCihaz: {device}\nAdres: {address}\n\n"
-        f"{notice.advice[1]}\n\n{link}"
-    )
+    english = f"{notice.what[0]}\n\n{english}\n\n{notice.advice[0]}\n\n{link}"
+    turkish = f"{notice.what[1]}\n\n{turkish}\n\n{notice.advice[1]}\n\n{link}"
     send_mail(
         subject=notice.subject,
         message=f"{english}\n\n---\n\n{turkish}",

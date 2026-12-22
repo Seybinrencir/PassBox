@@ -1,0 +1,148 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expectOpenVault,
+  invite,
+  logIn,
+  openAdmin,
+  openSecurity,
+  password,
+  register,
+  turnOnTwoFactor,
+} from "./account";
+import { createAdminInvite, makeOnlyAdmin, newEmail, readEmail, sendsEmail } from "./installation";
+
+/** Registers an admin, and someone who the admin invites, each in a browser of their own. */
+async function registerBoth(
+  page: Page,
+  browser: Browser,
+): Promise<{ admin: string; email: string; theirs: Page }> {
+  const admin = newEmail("admin");
+  await register(page, createAdminInvite(admin), admin);
+  const email = newEmail("user");
+  const link = await invite(page, email);
+  const theirs = await (await browser.newContext()).newPage();
+  await register(theirs, link, email);
+  return { admin, email, theirs };
+}
+
+async function openUser(page: Page, email: string): Promise<void> {
+  await openAdmin(page, "Manage users");
+  await page.getByLabel("Search by email").fill(email);
+  await page.getByRole("link", { name: email }).click();
+  await expect(page.getByRole("heading", { name: email })).toBeVisible();
+}
+
+/** Clicks the button and answers the question that it asks. */
+async function confirm(page: Page, button: string, yes: string): Promise<void> {
+  await page.getByRole("button", { name: button, exact: true }).click();
+  await page.getByRole("button", { name: yes, exact: true }).click();
+}
+
+test("an admin disables, promotes and deletes accounts", async ({ browser, page }) => {
+  const { email, theirs } = await registerBoth(page, browser);
+
+  await test.step("a user has no way into the panel", async () => {
+    await expect(theirs.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+    expect((await theirs.request.get("/api/v1/admin/users/")).status()).toBe(403);
+  });
+
+  await openUser(page, email);
+  await test.step("a disabled account is logged out and cannot log in", async () => {
+    await confirm(page, "Disable account", "Yes, disable");
+    await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
+    await theirs.reload();
+    await logIn(theirs, email, password);
+    await expect(theirs.getByRole("alert")).toHaveText(
+      "The email or the Master Password is wrong.",
+    );
+  });
+
+  await test.step("an enabled account opens its vault again", async () => {
+    await page.getByRole("button", { name: "Enable account" }).click();
+    await expect(page.getByRole("button", { name: "Disable account" })).toBeVisible();
+    await logIn(theirs, email, password);
+    await expectOpenVault(theirs);
+  });
+
+  await test.step("a new admin sees the panel, and a former one does not", async () => {
+    await confirm(page, "Make admin", "Yes, make admin");
+    await expect(page.getByRole("button", { name: "Remove admin rights" })).toBeVisible();
+    await theirs.getByRole("button", { name: "Log out" }).click();
+    await logIn(theirs, email, password);
+    // From the account of the second admin, the first one is just another user.
+    await openAdmin(theirs, "Manage users");
+    await expect(theirs.getByRole("heading", { name: "Users" })).toBeVisible();
+    await confirm(page, "Remove admin rights", "Yes, remove");
+    await expect(page.getByRole("button", { name: "Make admin" })).toBeVisible();
+    expect((await theirs.request.get("/api/v1/admin/users/")).status()).toBe(403);
+  });
+
+  await test.step("a deleted account is gone", async () => {
+    await confirm(page, "Delete account", "Yes, delete");
+    await expect(page.getByText(`The account of ${email} was deleted.`)).toBeVisible();
+    await expect(page.getByText("No user matches your search.")).toBeVisible();
+    await theirs.goto("/");
+    await logIn(theirs, email, password);
+    await expect(theirs.getByRole("alert")).toHaveText(
+      "The email or the Master Password is wrong.",
+    );
+  });
+  await theirs.context().close();
+});
+
+test("the last admin stays", async ({ browser, page }) => {
+  const { admin, email, theirs } = await registerBoth(page, browser);
+  await theirs.context().close();
+  makeOnlyAdmin(admin);
+  await openUser(page, admin);
+  const refused: string[] = [];
+  for (const [button, yes] of [
+    ["Remove admin rights", "Yes, remove"],
+    ["Disable account", "Yes, disable"],
+    ["Delete account", "Yes, delete"],
+  ] as const) {
+    await confirm(page, button, yes);
+    // Each button explains its own error, and the explanation stays.
+    refused.push("This is the only active admin. Make someone else an admin first.");
+    await expect(page.getByRole("alert")).toHaveText(refused);
+  }
+
+  // Once there is another admin, this one can go.
+  await openUser(page, email);
+  await confirm(page, "Make admin", "Yes, make admin");
+  await expect(page.getByRole("button", { name: "Remove admin rights" })).toBeVisible();
+  await openUser(page, admin);
+  await confirm(page, "Remove admin rights", "Yes, remove");
+  await expectOpenVault(page);
+  await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+});
+
+test("an admin resets the 2FA of someone who lost their phone", async ({ browser, page }) => {
+  const { email, theirs } = await registerBoth(page, browser);
+  await openSecurity(theirs, "Turn on two-step verification");
+  await turnOnTwoFactor(theirs);
+  // From the list, where the vault opens after the login too.
+  await theirs.getByRole("link", { name: "PassBox" }).click();
+  await theirs.getByRole("button", { name: "Log out" }).click();
+  await logIn(theirs, email, password);
+  await expect(theirs.getByLabel("Code from the app, or a backup code")).toBeVisible();
+
+  await openUser(page, email);
+  await confirm(page, "Reset", "Yes, reset");
+  await expect(page.getByRole("button", { name: "Reset", exact: true })).toHaveCount(0);
+
+  await theirs.getByRole("button", { name: "Cancel" }).click();
+  await logIn(theirs, email, password);
+  await expectOpenVault(theirs);
+  // Both of them see it, but the user not from where the admin did it.
+  await openSecurity(theirs, "Show the history");
+  const received = theirs.getByRole("listitem").filter({ hasText: "An admin reset your" });
+  await expect(received).toHaveCount(1);
+  await expect(received).not.toContainText("Chrome");
+  await openSecurity(page, "Show the history");
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "You reset someone's" }).filter({ hasText: email }),
+  ).toHaveCount(1);
+  if (sendsEmail) await readEmail(email, "An admin has turned off two-step verification");
+  await theirs.context().close();
+});

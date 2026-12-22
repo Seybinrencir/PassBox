@@ -54,6 +54,19 @@ export async function openSecurity(page: Page, link: string): Promise<void> {
   await page.getByRole("link", { name: link }).click();
 }
 
+export async function openAdmin(page: Page, link: string): Promise<void> {
+  await page.getByRole("link", { name: "Admin", exact: true }).click();
+  await page.getByRole("link", { name: link }).click();
+}
+
+/** Creates an invite in the app and returns its link. */
+export async function invite(page: Page, email: string): Promise<string> {
+  await openAdmin(page, "Create link");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Create link" }).click();
+  return page.getByText(/\/register#\w+$/).innerText();
+}
+
 /** On the page that turns 2FA on: what the user and their authenticator app do. */
 export async function turnOnTwoFactor(
   page: Page,
