@@ -4,7 +4,7 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 7 (Release) is in progress.** The project owner approved starting it on 2026-12-22 and decided that the copies of the backups go to Backblaze B2 or Cloudflare R2, whichever the admin of an installation chooses. The other details that were written into the plan for it wait for their approval.
+**Phase 7 (Release) is in progress.** The project owner approved starting it on 2026-12-22 and decided that the copies of the backups go to Backblaze B2 or Cloudflare R2, whichever the admin of an installation chooses. The other details that were written into the plan for it wait for their approval. The code and the documents are complete, and all exit tests pass except the last one, which needs a person who does not know the project. The README was only followed word for word on an empty server by the agent that wrote it. The copies of the backups were tried with S3 servers in the place of B2 and R2, not with the real ones. The first version is not published yet, and PulseWatch does not monitor the real server yet.
 
 Phase 6 (Admin panel) was completed on 2026-12-22. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An update from Phase 5 was tried out with a real installation: open sessions, accounts and invite links go on working.
 
@@ -516,23 +516,23 @@ Exit tests:
 
 Result: someone else can install PassBox just by following the README.
 
-- [ ] Containers run as a non-root user, with a read-only file system and without extra privileges. Only `certificate` starts as root
-- [ ] Trusted Types in the CSP: the browser refuses every text that would become HTML or code. The only policy lets the addresses of PassBox's own workers through
-- [ ] Daily `pg_dump`, encryption with `age`, a copy at Backblaze B2 or Cloudflare R2; 7 daily and 4 weekly backups. The panel shows the last one, and what went wrong if one failed
-- [ ] The private key that opens the backup is not kept on the server; the documents say that the `secrets/` files must be stored separately
-- [ ] `backup.sh`, which sets the backups up and makes one at any time; `restore.sh` and the update steps
-- [ ] pip-audit, npm audit, Trivy and OWASP ZAP in CI, also once a week without a change
-- [ ] Tagged releases: images for amd64 and arm64, signed with cosign and published only after every test has passed for that version
-- [ ] README, installation, security and architecture documents with screenshots. The README has only what somebody needs to install PassBox and to use it
+- [x] Containers run as a non-root user, with a read-only file system and without extra privileges. Only `certificate` starts as root
+- [x] Trusted Types in the CSP: the browser refuses every text that would become HTML or code. The only policy lets the addresses of PassBox's own workers through
+- [x] Daily `pg_dump`, encryption with `age`, a copy at Backblaze B2 or Cloudflare R2; 7 daily and 4 weekly backups. The panel shows the last one, and what went wrong if one failed
+- [x] The private key that opens the backup is not kept on the server; the documents say that the `secrets/` files must be stored separately
+- [x] `backup.sh`, which sets the backups up and makes one at any time; `restore.sh` and the update steps
+- [x] pip-audit, npm audit, Trivy and OWASP ZAP in CI, also once a week without a change
+- [ ] Tagged releases: images for amd64 and arm64, signed with cosign and published only after every test has passed for that version. `release.yml` is ready and runs with the first tag
+- [x] README, installation, security and architecture documents with screenshots. The README has only what somebody needs to install PassBox and to use it
 - [ ] The `/api/v1/health/` address in PulseWatch, to monitor our own installation
 
 Files: `docker-compose.yml`, `nginx/`, `backend/apps/instance/`, `frontend/src/trustedTypes.ts`, `frontend/src/features/admin/`, `frontend/e2e/backup.spec.ts`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/smoke_test.py`, `SECURITY.md`, `docs/`, `.github/workflows/`
 
 Exit tests:
 
-- [ ] The backup is restored to an empty server, and a user opens their vault with their old password.
-- [ ] No data is lost when the containers are restarted.
-- [ ] An OWASP ZAP scan has no high-severity findings.
+- [x] The backup is restored to an empty server, and a user opens their vault with their old password.
+- [x] No data is lost when the containers are restarted.
+- [x] An OWASP ZAP scan has no high-severity findings.
 - [ ] Someone who does not know the project completes the installation with the README.
 
 ## Before storing other people's passwords
@@ -567,7 +567,7 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 python scripts/smoke_test.py
 ```
 
-`smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode, runs the browser tests with and without email, and removes everything it installed.
+`smoke_test.py` installs PassBox temporarily with real containers, tries every HTTPS mode, runs the browser tests with and without email, restores a backup to an empty server, and removes everything it installed. `--part` runs only one of its parts. The part `scan` attacks PassBox with OWASP ZAP; it runs only if it is asked for, and always in GitHub Actions.
 
 ### Releases
 
@@ -607,4 +607,4 @@ The following were not in the first text of the plan; they were worked into the 
 - The QR code drawn in the browser with uqr; the TOTP key in its own `secrets/totp_key` file; the Master Password asked for again to turn 2FA on or off and to renew the Recovery Key; a new device being a browser and operating system family that the account has not used before
 - The browser keeping the KEK only while the server waits for the 2FA code; `web` refusing to start without `secrets/totp_key`; the other tabs locking after a password change; the limits of the emailed recovery code; the recovery copy of the VEK given out only after every check; a zxcvbn score under 3 counting as weak in the password report
 - The last active admin protected from every admin, not only from themselves; the token of an invite derived from its ID, so that the worker can send the link; closed mode also stopping open invites, except those of `create_admin_invite`; the limits of public registration; mandatory 2FA enforced by the server, also in open sessions but not during a recovery, and only by an admin who uses 2FA themselves; admins not resetting their own 2FA; both histories showing what an admin did; used registrations and recovery codes that count toward the limits of their address until they would have expired; the answer of the mail server shown to the admin after a failed test email
-- Backblaze B2 and Cloudflare R2 for the copies of the backups, chosen by the admin; the backup of the day made up for within the hour if the server was off; sessions left out of the backups; the old versions that B2 keeps deleted as well; the reason of a failed backup shown in the panel; `certificate`, which keeps the key of the CA away from `nginx`; images for amd64 and arm64; versions below 1.0.0 until the review by a security expert
+- Backblaze B2 and Cloudflare R2 for the copies of the backups, chosen by the admin; the backup of the day made up for within the hour if the server was off; sessions left out of the backups; the old versions that B2 keeps deleted as well; a lock of the bucket, which the documents recommend, against somebody who breaks into the server; the reason of a failed backup shown in the panel; `certificate`, which keeps the key of the CA away from `nginx`; images for amd64 and arm64; versions below 1.0.0 until the review by a security expert
