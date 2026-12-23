@@ -4,7 +4,7 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 7 (Release) is in progress.** The project owner approved starting it on 2026-12-22 and decided that the copies of the backups go to Backblaze B2 or Cloudflare R2, whichever the admin of an installation chooses. The other details that were written into the plan for it wait for their approval. The code and the documents are complete, and all exit tests pass except the last one, which needs a person who does not know the project. The README was only followed word for word on an empty server by the agent that wrote it. The copies of the backups were tried with S3 servers in the place of B2 and R2, not with the real ones. The first version is not published yet, and PulseWatch does not monitor the real server yet.
+**Phase 7 (Release) is in progress.** The project owner approved starting it on 2026-12-22 and decided that the copies of the backups go to Backblaze B2 or Cloudflare R2, whichever the admin of an installation chooses. They accepted the other changes to the plan by merging the phase. The code and the documents are complete, and all exit tests pass except the last one, which needs a person who does not know the project. The README was only followed word for word on an empty server by the agent that wrote it. The copies of the backups were tried with S3 servers in the place of B2 and R2, not with the real ones. The first version, `v0.1.0`, was published on 2026-12-23. PulseWatch does not monitor the real server yet.
 
 Phase 6 (Admin panel) was completed on 2026-12-22. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An update from Phase 5 was tried out with a real installation: open sessions, accounts and invite links go on working.
 
@@ -522,7 +522,7 @@ Result: someone else can install PassBox just by following the README.
 - [x] The private key that opens the backup is not kept on the server; the documents say that the `secrets/` files must be stored separately
 - [x] `backup.sh`, which sets the backups up and makes one at any time; `restore.sh` and the update steps
 - [x] pip-audit, npm audit, Trivy and OWASP ZAP in CI, also once a week without a change
-- [ ] Tagged releases: images for amd64 and arm64, signed with cosign and published only after every test has passed for that version. `release.yml` is ready and runs with the first tag
+- [x] Tagged releases: images for amd64 and arm64, signed with cosign and published only after every test has passed for that version
 - [x] README, installation, security and architecture documents with screenshots. The README has only what somebody needs to install PassBox and to use it
 - [ ] The `/api/v1/health/` address in PulseWatch, to monitor our own installation
 
@@ -573,7 +573,7 @@ python scripts/smoke_test.py
 
 The version is in `docker-compose.yml`, `backend/pyproject.toml` and `frontend/package.json`. A change to the code after a release gets a new version in the same pull request. As long as a version is not published, `docker compose up` does not find its images and builds them from the source.
 
-The project owner publishes a version by pushing its tag, for example `v0.1.0`, on `main`. `release.yml` then runs all tests once more, builds the images for amd64 and arm64, pushes them to the GitHub registry, signs them and creates the release. After the first release, the two packages have to be made public once in the settings of GitHub.
+The project owner publishes a version by pushing its tag, for example `v0.1.0`, on `main`. `release.yml` then runs all tests once more, builds the images for amd64 and arm64, pushes them to the GitHub registry, signs them and creates the release.
 
 Versions stay below 1.0.0 until a security expert has reviewed PassBox (see "Before storing other people's passwords").
 
