@@ -4,7 +4,7 @@ This file is the project's only plan. It applies to everyone who works in this r
 
 ## Status
 
-**Phase 7 (Release) is in progress.** The project owner approved starting it on 2026-12-22 and decided that the copies of the backups go to Backblaze B2 or Cloudflare R2, whichever the admin of an installation chooses. They accepted the other changes to the plan by merging the phase. The code and the documents are complete, and all exit tests pass except the last one, which needs a person who does not know the project. The README was only followed word for word on an empty server by the agent that wrote it. The copies of the backups were tried with S3 servers in the place of B2 and R2, not with the real ones. The first version, `v0.1.0`, was published on 2026-12-23. PulseWatch does not monitor the real server yet.
+Phase 7 (Release) was completed on 2026-12-23, and with it all seven phases. The project owner decided that the copies of the backups go to Backblaze B2 or Cloudflare R2, whichever the admin of an installation chooses, and accepted the other changes to the plan by merging the phase. The first version, `v0.1.0`, was published the same day. Three of the exit tests pass with `scripts/smoke_test.py`. The project owner reported the last one: somebody who did not know the project completed the installation with the README. They also reported that PulseWatch monitors the real server. The copies of the backups were tried with S3 servers in the place of B2 and R2, not with the real ones, and the exit tests have not been run on a real phone yet. PassBox stays experimental until a security expert has reviewed it.
 
 Phase 6 (Admin panel) was completed on 2026-12-22. The project owner accepted the changes to the plan by merging the phase. The exit tests pass with `scripts/smoke_test.py`, in Chromium, Firefox and WebKit, with and without email; they have not been run on a real phone yet. An update from Phase 5 was tried out with a real installation: open sessions, accounts and invite links go on working.
 
@@ -28,7 +28,7 @@ A phase is complete when all of its exit tests pass. The next phase does not sta
 | 4. Vault | Items of five types can be added, edited and searched | Done (2026-12-21) |
 | 5. Account security | 2FA, password change, recovery and session management work | Done (2026-12-21) |
 | 6. Admin panel | The admin manages users, invites and the system status | Done (2026-12-22) |
-| 7. Release | Backups, hardening, documents and security tests are complete | In progress |
+| 7. Release | Backups, hardening, documents and security tests are complete | Done (2026-12-23) |
 
 The encryption engine comes before the account system, because registration and login also use the keys derived from the Master Password.
 
@@ -524,7 +524,7 @@ Result: someone else can install PassBox just by following the README.
 - [x] pip-audit, npm audit, Trivy and OWASP ZAP in CI, also once a week without a change
 - [x] Tagged releases: images for amd64 and arm64, signed with cosign and published only after every test has passed for that version
 - [x] README, installation, security and architecture documents with screenshots. The README has only what somebody needs to install PassBox and to use it
-- [ ] The `/api/v1/health/` address in PulseWatch, to monitor our own installation
+- [x] The `/api/v1/health/` address in PulseWatch, to monitor our own installation
 
 Files: `docker-compose.yml`, `nginx/`, `backend/apps/instance/`, `frontend/src/trustedTypes.ts`, `frontend/src/features/admin/`, `frontend/e2e/backup.spec.ts`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/smoke_test.py`, `SECURITY.md`, `docs/`, `.github/workflows/`
 
@@ -533,7 +533,7 @@ Exit tests:
 - [x] The backup is restored to an empty server, and a user opens their vault with their old password.
 - [x] No data is lost when the containers are restarted.
 - [x] An OWASP ZAP scan has no high-severity findings.
-- [ ] Someone who does not know the project completes the installation with the README.
+- [x] Someone who does not know the project completes the installation with the README.
 
 ## Before storing other people's passwords
 
