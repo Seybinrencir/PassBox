@@ -40,7 +40,9 @@ You invite everyone else in the app, under **Admin**.
 sh scripts/backup.sh setup
 ```
 
-From then on, PassBox makes an encrypted backup every day. It stays on your server, and if you want, a copy goes to Backblaze B2 or Cloudflare R2. Store the file `.env` and the folder `secrets/` somewhere else as well, because they are not in the backup. [How to restore one](docs/installation.md#restoring-a-backup)
+From then on, PassBox makes an encrypted backup every day. It stays on your server, and if you want, a copy goes to [Backblaze B2](docs/installation.md#backblaze-b2) or [Cloudflare R2](docs/installation.md#cloudflare-r2). Without a copy, the backups are lost together with the server.
+
+`setup` shows you the private key of the backups once. Keep it outside of the server: without it, nobody can open them. Store the file `.env` and the folder `secrets/` somewhere else as well, because they are not in the backup. [How to restore one](docs/installation.md#restoring-a-backup)
 
 ## Updating
 
