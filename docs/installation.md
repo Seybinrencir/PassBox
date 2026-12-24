@@ -140,9 +140,9 @@ To make a backup right now, for example before an update: `sh scripts/backup.sh`
 
 ### Cloudflare R2
 
-1. **R2 object storage > Create bucket**. Use it only for backups, and do not make it public.
-2. **R2 object storage > Overview > API Tokens > Manage > Create Account API token**, with the permission "Object Read & Write" for this bucket only.
-3. `setup` asks for the endpoint `<account ID>.r2.cloudflarestorage.com`, the name of the bucket, the "Access Key ID" and the "Secret Access Key".
+1. **R2 object storage > Create bucket**, with the location "Automatic" and the storage class "Standard". Use it only for backups. In its settings, leave the public access off, and do not add a lifecycle rule that deletes files: PassBox deletes the old backups itself.
+2. **R2 object storage > Overview > API Tokens > Manage > Create Account API token**, with the permission "Object Read & Write" for this bucket only and the TTL "Forever". When a token expires, the copies stop.
+3. `setup` asks for the endpoint `<account ID>.r2.cloudflarestorage.com`, the name of the bucket, the "Access Key ID" and the "Secret Access Key". For a bucket with the jurisdiction "European Union", the endpoint is `<account ID>.eu.r2.cloudflarestorage.com`.
 
 ### What is not in a backup
 
